@@ -80,7 +80,11 @@ test('offers popular boards with their download size', async () => {
 
 test('will not compile until a board is chosen', async () => {
   await button('Verify').click()
-  await page.locator('.error', { hasText: 'Choose a board first.' }).waitFor()
+  const error = page.locator('.toast.error', { hasText: 'Choose a board first.' })
+  await error.waitFor()
+  if (process.env.SCREENSHOT_ERROR) await page.screenshot({ path: process.env.SCREENSHOT_ERROR, animations: 'disabled' })
+  await error.getByLabel('Dismiss').click()
+  await error.waitFor({ state: 'detached' })
 })
 
 test('installs a package, then compiles for the chosen board', async () => {

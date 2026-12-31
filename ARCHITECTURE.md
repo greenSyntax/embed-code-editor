@@ -1,0 +1,148 @@
+# Architecture
+
+How Embed Code Editor is put together, and why. For setup and commands, see the [README](README.md). Rules for AI agents are in [CLAUDE.md](CLAUDE.md).
+
+## Overview
+
+Embed Code Editor is an Electron app. The interface never touches files or runs programs itself. It asks the main process, which does the work and runs three outside tools.
+
+```mermaid
+flowchart TD
+  UI["Interface (src/renderer)<br/>React and Monaco"]
+  Bridge["Bridge (src/preload)<br/>window.embed"]
+  Main["Main process (src/main)<br/>files, builds, boards, libraries, devices"]
+  CLI["arduino-cli"]
+  LS["Arduino Language Server"]
+  Clangd["clangd"]
+  UI <--> Bridge
+  Bridge <--> Main
+  Main --> CLI
+  Main <--> LS
+  LS <--> Clangd
+  LS --> CLI
+```
+
+| Tool | Used for |
+|---|---|
+| [arduino-cli](https://github.com/arduino/arduino-cli) | Compiling, board packages, libraries, finding connected boards |
+| [Arduino Language Server](https://github.com/arduino/arduino-language-server) | Code suggestions. It turns a sketch into C++ that clangd can read |
+| [clangd](https://github.com/clangd/clangd) | The C++ analysis behind the suggestions |
+
+## The code
+
+### Main process: `src/main`
+
+| File | Responsibility |
+|---|---|
+| `index.ts` | The window, the menu, app start and exit, and every request from the interface |
+| `sketch.ts` | Opening, creating, reading and saving sketch files, and reading the Git branch |
+| `build.ts` | Verify: runs one compile at a time and turns the result into problems and memory use |
+| `cli.ts` | Runs arduino-cli, reports progress, and allows only one board or library change at a time |
+| `boards.ts` | Board packages, package addresses and the chosen board |
+| `libraries.ts` | Library search, install, ZIP import and removal |
+| `catalog.worker.ts` | Reads Arduino's 60 MB library list on a separate thread, so the app doesn't freeze |
+| `devices.ts` | Watches for boards being plugged in and unplugged |
+| `language.ts` | Runs the language server and exchanges messages with it |
+| `tools.ts` | Where the outside tools and their data are, in development and in a released app |
+| `settings.ts` | The chosen board and added package addresses, saved in `settings.json` |
+
+### Bridge: `src/preload` and `src/shared`
+
+`src/shared/api.ts` defines `EmbedApi`, the complete list of what the interface can ask for. `src/preload/index.ts` provides it as `window.embed`.
+
+### Interface: `src/renderer/src`
+
+| File | Responsibility |
+|---|---|
+| `App.tsx` | The layout, open tabs, saving, Verify, and the console |
+| `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
+| `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
+| `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The console's draggable edge, the bottom bar and the messages |
+| `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
+| `language.ts` | Connects the language server to the editor: suggestions, hints and hover |
+| `syntax.ts` | Syntax colors |
+| `styles.css` | All other styling. Shared colors are variables at the top |
+
+## How the main features work
+
+### Verify
+
+1. The interface saves every open file, because the compiler reads from disk.
+2. `build.ts` runs `arduino-cli compile --json` for the chosen board.
+3. Errors are matched to files in the sketch, so clicking one opens the right line. A missing header is matched to a library you can install.
+4. Stopping ends arduino-cli and every compiler it started.
+
+Builds are kept in the app's data folder, one per sketch and board, so the next one is faster. Nothing is written into the sketch.
+
+### Boards and libraries
+
+- arduino-cli does the installing. Only one change can run at a time, and not during a build.
+- ESP32, ESP8266 and Raspberry Pi Pico package addresses are built in. Others can be added.
+- Library search works from Arduino's downloaded list, so it is instant and works offline. Results are ranked by name match, whether the library is official, and how many others need it.
+- Removed libraries go to the Trash.
+
+### Devices
+
+arduino-cli runs in the background and reports each port as it appears or disappears. If it stops, it is started again after three seconds. Boards that no installed package recognizes get a likely name from their USB vendor ID.
+
+### Code suggestions
+
+1. One language server runs for the open sketch and the chosen board.
+2. When a file is opened, the server gets its saved text, followed by any unsaved changes. After that, each edit is sent as you type.
+3. The editor asks for suggestions, hints and hover details, and the main process passes the questions on.
+
+The server reads boards, libraries and the list of files only when it starts. The app therefore restarts it when any of those change. It also restarts after a crash. After three crashes within a minute it stays off, and the status bar says why.
+
+### Closing with unsaved changes
+
+The interface tells the main process whenever there are unsaved changes. Closing the window then pauses while the interface asks about each file.
+
+## Where data is kept
+
+| What | In development | In a released app |
+|---|---|---|
+| Outside tools | `vendor/` | Inside the app |
+| Board packages and libraries | `.arduino/` | The app's data folder |
+| Settings, builds and build cache | The app's data folder | The app's data folder |
+| Panel layout | Browser storage in the app's data folder | Browser storage in the app's data folder |
+
+`vendor/` and `.arduino/` are created by `npm run setup` and are not in Git. The app doesn't use or change an existing Arduino IDE installation.
+
+The "released app" column describes what `tools.ts` expects. Packaging itself is not set up yet.
+
+## Security
+
+Sketches, libraries and package lists can come from strangers, so the interface has few powers of its own.
+
+- It runs sandboxed, without access to Node.js, and can only use `window.embed`.
+- The main process accepts requests only from the app's own page.
+- File access is limited to the open sketch, including through symbolic links.
+- Library names must be in Arduino's list, and board and package IDs must have the right form, before they reach a command.
+- Built versions have a content policy that blocks outside scripts. The app never navigates away from its own page, and only `https` links open, in the browser.
+- Downloads made by `npm run setup` are checked against checksums in the script.
+
+## Tests
+
+The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling and code suggestions use the real tools. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| Electron | One codebase for macOS, Windows and Linux, and Monaco runs in it directly |
+| arduino-cli | It has the same build and package system as Arduino IDE |
+| Arduino Language Server | Sketches aren't plain C++, and it already handles the difference |
+| Tools ship with the app, board packages are downloaded | Works right after installing, without including gigabytes of compilers |
+| Plain CSS and React state | The app is small enough not to need a styling or state library |
+
+## Not built yet
+
+- Upload and Serial Monitor
+- Go to Definition, and errors while typing
+- Breakpoint debugger
+- Settings screen and board options
+- Installers
+
+Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno.
+
+Arduino Language Server is licensed under AGPL-3.0 and arduino-cli under GPL-3.0. Check what both require before releasing an app that includes them.

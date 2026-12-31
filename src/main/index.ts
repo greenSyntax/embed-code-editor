@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
-import type { Board, BoardsState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
+import type { Board, BoardsState, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardsState, chooseBoard, currentBoard, installPackage, refreshBoards,
   removePackage, removeSource
@@ -10,9 +10,13 @@ import { isBuilding, stopBuild, verifySketch } from './build'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
+  askLanguage, changeInLanguage, cleanLanguage, closeInLanguage, languageState, onLanguageState, openInLanguage,
+  startLanguage, stopLanguage
+} from './language'
+import {
   importLibrary, installLibrary, librariesState, refreshLibraries, removeLibrary, searchLibraries
 } from './libraries'
-import { createFile, createSketch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
+import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
 
 const isMac = process.platform === 'darwin'
 
@@ -40,14 +44,14 @@ function createWindow(): void {
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset' as const,
-          trafficLightPosition: { x: 18, y: 20 },
+          trafficLightPosition: { x: 18, y: 16 },
           vibrancy: 'under-window' as const,
           visualEffectState: 'active' as const,
           backgroundColor: '#00000000'
         }
       : process.platform === 'win32'
         ? { backgroundMaterial: 'acrylic' as const }
-        : { backgroundColor: '#101010' }),
+        : { backgroundColor: '#141414' }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -57,8 +61,25 @@ function createWindow(): void {
   })
 
   window.once('ready-to-show', () => window?.show())
+  // macOS hides the window buttons in full screen, so the page can use their space.
+  // The full-screen events come after the animation, so resizing is checked too.
+  let fullScreen = false
+  const sendFullScreen = (): void => window?.webContents.send('full-screen', fullScreen)
+  const checkFullScreen = (): void => {
+    const now = window?.isFullScreen() ?? false
+    if (now === fullScreen) return
+    fullScreen = now
+    sendFullScreen()
+  }
+  window.on('resize', checkFullScreen)
+  window.on('enter-full-screen', checkFullScreen)
+  window.on('leave-full-screen', checkFullScreen)
+  window.webContents.on('dom-ready', sendFullScreen)
   watchDevices((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('devices', state)
+  })
+  onLanguageState((state) => {
+    if (window && !window.isDestroyed()) window.webContents.send('language:state', state)
   })
   window.on('close', (event) => {
     closeMeansQuit = quitting
@@ -71,6 +92,7 @@ function createWindow(): void {
     stopBuild()
     stopToolTasks()
     stopWatchingDevices()
+    stopLanguage()
     window = null
     sketchRoot = null
     hasUnsaved = false
@@ -121,6 +143,8 @@ function buildMenu(): void {
       label: 'View',
       submenu: [
         command('Search Files', 'CmdOrCtrl+K', 'search'),
+        command('Hide or Show List', 'CmdOrCtrl+B', 'toggle-pane'),
+        command('Move Console', 'CmdOrCtrl+Shift+J', 'move-console'),
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
@@ -144,15 +168,21 @@ function openRoot(): string {
   return sketchRoot
 }
 
+/** The language server reads boards, libraries and new files only when it starts. */
+const restartLanguage = (): void => void startLanguage(sketchRoot, currentBoard())
+
 function remember(sketch: Sketch): Sketch {
   stopBuild()
   sketchRoot = sketch.root
+  restartLanguage()
   return sketch
 }
 
 function registerIpc(): void {
   ipcMain.handle('sketch:current', (event) => {
     assertTrusted(event)
+    // The page asks when it loads. After a reload, the server still has the old page's files open.
+    if (sketchRoot && languageState().status === 'ready') restartLanguage()
     return sketchRoot ? loadSketch(sketchRoot) : null
   })
   ipcMain.handle('sketch:open', async (event) => {
@@ -172,9 +202,15 @@ function registerIpc(): void {
     })
     return canceled || !filePath ? null : remember(await createSketch(filePath))
   })
-  ipcMain.handle('file:create', (event, path: unknown) => {
+  ipcMain.handle('sketch:branch', (event) => {
     assertTrusted(event)
-    return createFile(openRoot(), String(path))
+    return sketchRoot ? gitBranch(sketchRoot) : null
+  })
+  ipcMain.handle('file:create', async (event, path: unknown) => {
+    assertTrusted(event)
+    const sketch = await createFile(openRoot(), String(path))
+    restartLanguage()
+    return sketch
   })
   ipcMain.handle('file:read', (event, path: unknown) => {
     assertTrusted(event)
@@ -195,6 +231,12 @@ function registerIpc(): void {
     assertNotBuilding()
     const state = await work()
     restartDevices()
+    restartLanguage()
+    return state
+  }
+  const changeLibraries = async (work: () => Promise<LibrariesState>): Promise<LibrariesState> => {
+    const state = await work()
+    restartLanguage()
     return state
   }
   ipcMain.handle('boards:list', (event) => {
@@ -208,6 +250,7 @@ function registerIpc(): void {
   ipcMain.handle('boards:choose', (event, board: Board) => {
     assertTrusted(event)
     chooseBoard({ name: String(board.name), fqbn: String(board.fqbn) })
+    restartLanguage()
   })
   ipcMain.handle('boards:install', (event, id: unknown) => {
     const target = assertTrusted(event)
@@ -249,7 +292,7 @@ function registerIpc(): void {
   ipcMain.handle('libraries:install', (event, name: unknown) => {
     const target = assertTrusted(event)
     assertNotBuilding()
-    return installLibrary(String(name), reportTo(target))
+    return changeLibraries(() => installLibrary(String(name), reportTo(target)))
   })
   ipcMain.handle('libraries:import', async (event) => {
     const target = assertTrusted(event)
@@ -261,7 +304,7 @@ function registerIpc(): void {
       properties: ['openFile'],
       filters: [{ name: 'ZIP file', extensions: ['zip'] }]
     })
-    return canceled || !filePaths[0] ? null : importLibrary(filePaths[0], reportTo(target))
+    return canceled || !filePaths[0] ? null : changeLibraries(() => importLibrary(filePaths[0]!, reportTo(target)))
   })
   ipcMain.handle('libraries:remove', async (event, name: unknown) => {
     const target = assertTrusted(event)
@@ -274,7 +317,7 @@ function registerIpc(): void {
       defaultId: 1,
       cancelId: 1
     })
-    return response === 0 ? removeLibrary(String(name)) : null
+    return response === 0 ? changeLibraries(() => removeLibrary(String(name))) : null
   })
   ipcMain.on('tools:cancel', (event) => {
     assertTrusted(event)
@@ -284,6 +327,29 @@ function registerIpc(): void {
     assertTrusted(event)
     return deviceState()
   })
+  ipcMain.handle('language:state', (event) => {
+    assertTrusted(event)
+    return languageState()
+  })
+  ipcMain.on('language:open', (event, path: unknown, text: unknown) => {
+    assertTrusted(event)
+    openInLanguage(String(path), String(text))
+  })
+  ipcMain.on('language:change', (event, path: unknown, edits: LanguageEdit[]) => {
+    assertTrusted(event)
+    changeInLanguage(String(path), edits)
+  })
+  ipcMain.on('language:close', (event, path: unknown) => {
+    assertTrusted(event)
+    closeInLanguage(String(path))
+  })
+  ipcMain.handle(
+    'language:ask',
+    (event, question: LanguageQuestion, path: unknown, line: unknown, character: unknown, trigger: unknown) => {
+      assertTrusted(event)
+      return askLanguage(question, String(path), Number(line), Number(character), trigger ? String(trigger) : undefined)
+    }
+  )
   ipcMain.handle('build:verify', (event) => {
     assertTrusted(event)
     const board = currentBoard()
@@ -322,6 +388,7 @@ app.on('before-quit', () => {
   quitting = true
 })
 process.on('exit', () => {
+  stopLanguage()
   stopWatchingDevices()
   stopToolTasks()
   stopBuild()
@@ -333,6 +400,7 @@ app.on('window-all-closed', () => {
 void app.whenReady().then(async () => {
   nativeTheme.themeSource = 'dark'
   if (!app.isPackaged) app.dock?.setIcon(iconPath())
+  cleanLanguage()
   registerIpc()
   buildMenu()
   // Development and tests can start with a sketch already open.

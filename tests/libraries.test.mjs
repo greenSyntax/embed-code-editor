@@ -98,8 +98,21 @@ test('goes from a missing library error to a working build', async () => {
   assert.equal(await page.getByLabel('Search libraries', { exact: true }).inputValue(), 'Climate')
   const row = page.locator('.package', { hasText: 'Climate' })
   assert.match(await row.innerText(), /1\.10\.0[\s\S]*Also installs Units/)
+  // Code suggestions learn about a library once it is installed.
+  const header = () => page.evaluate(() => window.embed.askLanguage('hover', 'Weather.ino', 0, 12))
+  assert.doesNotMatch(JSON.stringify(await header()) ?? '', /Climate\.h/)
   await button('Install Climate').click()
   await button('Remove Climate').waitFor()
+  const toast = page.locator('.toast.success', { hasText: 'Climate installed' })
+  await toast.waitFor()
+  if (process.env.SCREENSHOT_TOAST) await page.screenshot({ path: process.env.SCREENSHOT_TOAST, animations: 'disabled' })
+  await toast.waitFor({ state: 'detached', timeout: 6000 })
+  let found = ''
+  for (let attempt = 0; attempt < 20 && !found.includes('Climate.h'); attempt++) {
+    found = JSON.stringify(await header()) ?? ''
+    await page.waitForTimeout(250)
+  }
+  assert.match(found, /Climate\.h/)
   assert.ok(installed('Climate') && installed('Units'))
   await verify()
   await status('Verified')

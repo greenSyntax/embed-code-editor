@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, Plus, Search, Settings, Square, TriangleAlert, Usb, X
+  Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Plug, Plus, Search, Settings, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   BoardsState, BuildResult, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
 } from '../../shared/api'
+import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices } from './Devices'
 import { Libraries } from './Libraries'
+import { Resizer } from './Resizer'
+import { StatusBar } from './StatusBar'
+import { Toasts, type Toast } from './Toasts'
 import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
 
 interface Tab {
@@ -22,7 +27,7 @@ type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'debugger' | 'setti
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
-  { id: 'devices', label: 'Devices', icon: Usb, empty: '' },
+  { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
   { id: 'boards', label: 'Boards', icon: CircuitBoard, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
   { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' },
@@ -56,7 +61,24 @@ export function App(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [newFile, setNewFile] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [consoleSide, setConsoleSide] = useState<'bottom' | 'right'>(() =>
+    localStorage.getItem('console-side') === 'right' ? 'right' : 'bottom'
+  )
+  const [paneHidden, setPaneHidden] = useState(() => localStorage.getItem('pane-hidden') === 'yes')
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const nextToast = useRef(0)
+
+  const addToast = useCallback((kind: Toast['kind'], text: string) => {
+    const toast = { id: nextToast.current++, kind, text }
+    setToasts((all) => [...all.slice(-2), toast])
+  }, [])
+  const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((toast) => toast.id !== id)), [])
+  const showSuccess = useCallback((text: string) => addToast('success', text), [addToast])
+  /** Shows one error at a time. Null clears it. */
+  const setError = useCallback((text: string | null) => {
+    setToasts((all) => (all.some((toast) => toast.kind === 'error') ? all.filter((toast) => toast.kind !== 'error') : all))
+    if (text) addToast('error', text)
+  }, [addToast])
   const [boards, setBoards] = useState<BoardsState | null>(null)
   const [libraries, setLibraries] = useState<LibrariesState | null>(null)
   const [ports, setPorts] = useState<DeviceState>({ devices: [], error: null })
@@ -66,6 +88,7 @@ export function App(): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const code = useRef<editor.IStandaloneCodeEditor | null>(null)
+  const [codeEditor, setCodeEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   // Tabs hold Monaco models, so they live outside React state.
   const tabs = useRef(new Map<string, Tab>())
   const current = useRef<string | null>(null)
@@ -82,6 +105,14 @@ export function App(): React.JSX.Element {
     setUnsaved((before) => (before.join('\n') === changed.join('\n') ? before : changed))
     window.embed.setUnsaved(changed.length > 0)
   }, [])
+
+  /** Opens a view, bringing the list back if it is hidden. */
+  const openPanel = useCallback((next: Panel) => {
+    setPanel(next)
+    setPaneHidden(false)
+  }, [])
+  const togglePane = useCallback(() => setPaneHidden((hidden) => !hidden), [])
+  useEffect(() => localStorage.setItem('pane-hidden', paneHidden ? 'yes' : 'no'), [paneHidden])
 
   const showResult = useCallback((next: BuildResult | null) => {
     problems.current = next?.problems ?? []
@@ -215,7 +246,7 @@ export function App(): React.JSX.Element {
   const verify = useCallback(async () => {
     if (buildActive.current || busy.current || !tabs.current.size) return
     if (boards && !boards.board) {
-      setPanel('boards')
+      openPanel('boards')
       setError('Choose a board first.')
       return
     }
@@ -242,7 +273,7 @@ export function App(): React.JSX.Element {
       buildActive.current = false
       setBuilding(false)
     }
-  }, [boards, run, save, showResult])
+  }, [boards, openPanel, run, save, showResult])
 
   const goTo = (problem: Problem): void => {
     const { path, line, column } = problem
@@ -258,12 +289,25 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     const instance = createEditor(host.current!)
     code.current = instance
+    setCodeEditor(instance)
     void run(async () => {
       const existing = await window.embed.currentSketch()
       if (existing) await load(existing)
     })
     return () => instance.dispose()
   }, [load, run])
+
+  useEffect(() => localStorage.setItem('console-side', consoleSide), [consoleSide])
+  const moveConsole = useCallback(() => setConsoleSide((side) => (side === 'right' ? 'bottom' : 'right')), [])
+
+  const focusSearch = useCallback(() => {
+    // The box is hidden on some panels, so show it before moving focus there.
+    flushSync(() => {
+      setPaneHidden(false)
+      setPanel((now) => (SEARCHES[now] ? now : 'sketch'))
+    })
+    search.current?.focus()
+  }, [])
 
   useEffect(() => {
     const actions: Record<MenuCommand, () => void> = {
@@ -276,10 +320,9 @@ export function App(): React.JSX.Element {
       'close-tab': () => {
         if (current.current) void closeTab(current.current)
       },
-      search: () => {
-        setPanel((now) => (SEARCHES[now] ? now : 'sketch'))
-        search.current?.focus()
-      },
+      search: focusSearch,
+      'move-console': moveConsole,
+      'toggle-pane': togglePane,
       verify: () => void verify(),
       'request-close': () =>
         void run(async () => {
@@ -287,7 +330,7 @@ export function App(): React.JSX.Element {
         })
     }
     return window.embed.onMenu((command) => actions[command]())
-  }, [closeTab, run, save, settle, switchSketch, verify])
+  }, [closeTab, focusSearch, moveConsole, togglePane, run, save, settle, switchSketch, verify])
 
   useEffect(() => {
     void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem)))
@@ -322,19 +365,41 @@ export function App(): React.JSX.Element {
   const info = PANELS.find((item) => item.id === panel)!
 
   return (
-    <div className="app">
+    <div className="app" data-pane={paneHidden ? 'hidden' : 'shown'}>
       <header className="glass-top drag">
-        <label className="search">
+        <img src={appIcon} alt="" />
+        <strong>Embed</strong>
+        <button className="round" title="Search" aria-label="Search" onClick={focusSearch}>
+          <Search size={16} />
+        </button>
+        <button className="round" title="Settings" aria-label="Settings" aria-pressed={panel === 'settings'} onClick={() => openPanel('settings')}>
+          <Settings size={16} />
+        </button>
+      </header>
+
+      <nav className="rail" aria-label="Panels">
+        {paneHidden && (
+          <button title="Show list" aria-label="Show list" onClick={togglePane}>
+            <PanelLeftOpen size={20} strokeWidth={1.6} />
+          </button>
+        )}
+        {PANELS.filter(({ id }) => id !== 'settings').map(({ id, label, icon: Icon }) => (
+          <button key={id} title={label} aria-label={label} aria-pressed={panel === id && !paneHidden} onClick={() => { openPanel(id); setQuery('') }}>
+            <Icon size={20} strokeWidth={1.6} />
+          </button>
+        ))}
+      </nav>
+
+      <aside className="sidebar" hidden={paneHidden} aria-label={info.label}>
+        <h1>{panel === 'sketch' ? (sketch?.name ?? 'Sketch') : info.label}</h1>
+        <label className="search" hidden={panel !== 'sketch' && !SEARCHES[panel]}>
           <Search size={15} aria-hidden />
           <input
             ref={search}
             value={query}
             placeholder={SEARCHES[panel] ?? 'Search'}
             aria-label={SEARCHES[panel] ?? 'Search files'}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              if (!SEARCHES[panel]) setPanel('sketch')
-            }}
+            onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setQuery('')
               if (event.key === 'Enter' && panel === 'sketch' && matches[0]) void run(() => open(matches[0]!))
@@ -342,22 +407,11 @@ export function App(): React.JSX.Element {
           />
           <kbd>{window.embed.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
         </label>
-      </header>
-
-      <nav className="rail" aria-label="Panels">
-        {PANELS.map(({ id, label, icon: Icon }) => (
-          <button key={id} title={label} aria-label={label} aria-pressed={panel === id} onClick={() => { setPanel(id); setQuery('') }}>
-            <Icon size={21} strokeWidth={1.6} />
-          </button>
-        ))}
-      </nav>
-
-      <aside className="sidebar" aria-label={info.label}>
-        <h1>{panel === 'sketch' ? (sketch?.name ?? 'Sketch') : info.label}</h1>
+        <div className="sidebar-body">
         {info.empty && <p className="empty">{info.empty}</p>}
         {/* Stays mounted so an install keeps its progress while another panel is open. */}
         <div hidden={panel !== 'boards'}>
-          <Boards state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} />
+          <Boards state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} onSuccess={showSuccess} />
         </div>
         <div hidden={panel !== 'libraries'}>
           <Libraries
@@ -365,7 +419,7 @@ export function App(): React.JSX.Element {
             state={libraries}
             query={panel === 'libraries' ? query : ''}
             onChange={setLibraries}
-            onError={showError}
+            onError={showError} onSuccess={showSuccess}
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
@@ -413,14 +467,20 @@ export function App(): React.JSX.Element {
             )}
           </>
         )}
+        </div>
       </aside>
 
       <main>
         <div className="toolbar drag">
-          <button className="pill" title="Choose a board" onClick={() => { setPanel('boards'); setQuery('') }}>
+          {!paneHidden && (
+            <button className="icon" title="Hide list" aria-label="Hide list" onClick={togglePane}>
+              <PanelLeftClose size={18} />
+            </button>
+          )}
+          <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
             <Cpu size={16} aria-hidden /> {boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}
           </button>
-          <button className="pill" title="Show devices" onClick={() => setPanel('devices')}>
+          <button className="pill" title="Show devices" onClick={() => openPanel('devices')}>
             <i className="light" data-on={connected > 0} aria-hidden />
             {connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}
           </button>
@@ -430,6 +490,8 @@ export function App(): React.JSX.Element {
             sketch && <button className="action primary" title="Save all files and compile" onClick={() => void verify()}><Check size={16} aria-hidden /> Verify</button>
           )}
         </div>
+        <div className="work" data-console={consoleSide}>
+        <div className="code">
         <div className="tabs">
           {paths.map((path) => (
             <div key={path} className="tab" data-active={path === active}>
@@ -443,12 +505,6 @@ export function App(): React.JSX.Element {
             </div>
           ))}
         </div>
-        {error && (
-          <div className="error" role="alert">
-            <span>{error}</span>
-            <button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button>
-          </div>
-        )}
         <div className="editor-area">
           <div className="editor" ref={host} hidden={!active} />
           {!active && (
@@ -464,7 +520,9 @@ export function App(): React.JSX.Element {
             </div>
           )}
         </div>
-        <section className="output" aria-label="Output panel">
+        </div>
+        <Resizer side={consoleSide} />
+        <section className="output" aria-label="Console">
           <div className="output-tabs">
             {OUTPUT_TABS.map((name) => (
               <button key={name} aria-pressed={name === output} onClick={() => setOutput(name)}>
@@ -475,6 +533,14 @@ export function App(): React.JSX.Element {
             <span className="status" role="status" data-status={building ? 'building' : result?.status}>
               {building ? 'Verifying…' : result && { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[result.status]}
             </span>
+            <button
+              className="icon move"
+              title={consoleSide === 'right' ? 'Move console to the bottom' : 'Move console to the right'}
+              aria-label={consoleSide === 'right' ? 'Move console to the bottom' : 'Move console to the right'}
+              onClick={moveConsole}
+            >
+              {consoleSide === 'right' ? <PanelBottom size={16} /> : <PanelRight size={16} />}
+            </button>
           </div>
           <div className="output-body">
             {output === 'Output' && result?.flash && result.ram && (
@@ -495,7 +561,7 @@ export function App(): React.JSX.Element {
               </button>
               {problem.missingHeader && (
                 <button className="small" onClick={() => {
-                  setPanel('libraries')
+                  openPanel('libraries')
                   setQuery(problem.missingHeader!.split('/').pop()!.replace(/\.\w+$/, ''))
                 }}>
                   Find library
@@ -506,7 +572,10 @@ export function App(): React.JSX.Element {
             {output === 'Serial logs' && <p>Messages from your board will appear here.</p>}
           </div>
         </section>
+        </div>
+        <StatusBar code={codeEditor} sketch={sketch?.root ?? null} />
       </main>
+      <Toasts items={toasts} onDismiss={dismissToast} />
     </div>
   )
 }

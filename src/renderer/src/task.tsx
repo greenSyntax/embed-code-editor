@@ -7,17 +7,17 @@ export interface Task {
 }
 
 /** Runs one change at a time for a panel, tracking its progress. Resolves to false if it failed.
- * onError receives null when a new change starts, to clear the last error. */
-export function useTask<T>(onChange: (state: T) => void, onError: (error: unknown) => void) {
+ * `done` is announced on success. onError receives null when a new change starts, to clear the last error. */
+export function useTask<T>(onChange: (state: T) => void, onError: (error: unknown) => void, onSuccess: (text: string) => void) {
   const [task, setTask] = useState<Task | null>(null)
   const [progress, setProgress] = useState<ToolProgress | null>(null)
   const running = useRef(false)
-  const handlers = useRef({ onChange, onError })
-  handlers.current = { onChange, onError }
+  const handlers = useRef({ onChange, onError, onSuccess })
+  handlers.current = { onChange, onError, onSuccess }
 
   useEffect(() => window.embed.onToolProgress((next) => running.current && setProgress(next)), [])
 
-  const run = useCallback(async (label: string, work: () => Promise<T | null>, cancellable = false): Promise<boolean> => {
+  const run = useCallback(async (label: string, work: () => Promise<T | null>, done?: string, cancellable = false): Promise<boolean> => {
     if (running.current) return false
     running.current = true
     setTask({ label, cancellable })
@@ -25,7 +25,10 @@ export function useTask<T>(onChange: (state: T) => void, onError: (error: unknow
     handlers.current.onError(null)
     try {
       const next = await work()
-      if (next) handlers.current.onChange(next)
+      if (next) {
+        handlers.current.onChange(next)
+        if (done) handlers.current.onSuccess(done)
+      }
       return true
     } catch (error) {
       // Cancelling is a choice, not a failure.

@@ -112,6 +112,20 @@ export interface BuildResult {
   ram: MemoryUse | null
 }
 
+export interface LanguageState {
+  status: 'off' | 'starting' | 'ready'
+  /** Why it is off, when there is something the person can do about it. */
+  reason: string | null
+}
+
+export type LanguageQuestion = 'completion' | 'signature' | 'hover'
+
+/** A change to a file. Lines and characters start at 0. */
+export interface LanguageEdit {
+  range: { start: { line: number; character: number }; end: { line: number; character: number } }
+  text: string
+}
+
 export type MenuCommand =
   | 'new-sketch'
   | 'open-sketch'
@@ -119,6 +133,8 @@ export type MenuCommand =
   | 'close-tab'
   | 'search'
   | 'verify'
+  | 'move-console'
+  | 'toggle-pane'
   | 'request-close'
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
@@ -129,6 +145,8 @@ export interface EmbedApi {
   currentSketch(): Promise<Sketch | null>
   openSketch(): Promise<Sketch | null>
   newSketch(): Promise<Sketch | null>
+  /** The open sketch's Git branch, or null. */
+  gitBranch(): Promise<string | null>
   createFile(path: string): Promise<Sketch>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
@@ -151,6 +169,13 @@ export interface EmbedApi {
   onToolProgress(listener: (progress: ToolProgress) => void): () => void
   devices(): Promise<DeviceState>
   onDevices(listener: (state: DeviceState) => void): () => void
+  languageState(): Promise<LanguageState>
+  onLanguageState(listener: (state: LanguageState) => void): () => void
+  openInLanguage(path: string, text: string): void
+  changeInLanguage(path: string, edits: LanguageEdit[]): void
+  closeInLanguage(path: string): void
+  /** The language server's answer, or null when it has none. */
+  askLanguage(question: LanguageQuestion, path: string, line: number, character: number, trigger?: string): Promise<unknown>
   verify(): Promise<BuildResult>
   stopBuild(): void
   setUnsaved(hasUnsaved: boolean): void

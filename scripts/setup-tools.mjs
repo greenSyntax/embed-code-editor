@@ -1,4 +1,4 @@
-// Downloads the pinned arduino-cli into vendor/ and checks it against Arduino's published checksum.
+// Downloads the pinned build and code suggestion tools into vendor/ and checks their published checksums.
 // Then installs the Arduino Uno package into .arduino/. Nothing is written outside this project.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -15,31 +15,88 @@ const BUILDS = {
   'linux-arm64': ['Linux_ARM64.tar.gz', '99d1399218d0ff6979356c922a90758829537ca69835dc0cd85244cf6bb985c6']
 }
 
+// Reads sketches for code suggestions. It needs clangd, which does the C++ analysis.
+const SERVER_VERSION = '0.7.7'
+const SERVER_BUILDS = {
+  'darwin-arm64': ['macOS_ARM64.tar.gz', '77f3a9fa71bd4c61dd293c6b623cebfaf424f6b794ede1a7b042e9b42a76e4c5'],
+  'darwin-x64': ['macOS_64bit.tar.gz', 'c86b838efe247d45d32f585696af9aa114d5527a2cfc52cdcac1845343bc4a3b'],
+  'win32-x64': ['Windows_64bit.zip', '1b034b53b13df7e5126eccfae9b6bbfa2b99d72ebdd888812713db8347eebfea'],
+  'linux-x64': ['Linux_64bit.tar.gz', 'a9586965f951ffe8d2c366fb0206a1fa672bec5f3b38f2a3883fcf3abada6a2e']
+}
+const CLANGD_VERSION = '23.1.0'
+const CLANGD_MAC = ['mac', '1082e6638223b785ca2daf0939f13afcd0bb95c84ee9a4bbaff4745365159253']
+const CLANGD_BUILDS = {
+  'darwin-arm64': CLANGD_MAC,
+  'darwin-x64': CLANGD_MAC,
+  'win32-x64': ['windows', '23412a240756a162e7b98a282f36aa2a23a88db5ce16a0cbc4fef7253768c810'],
+  'linux-x64': ['linux', 'e53b1a96196095faedb7642cf64964f7fb9ad4a0c1f00dd2c172a3d9dcbafdfd']
+}
+
 const project = resolve(import.meta.dirname, '..')
 const target = `${process.platform}-${process.arch}`
+const exe = process.platform === 'win32' ? '.exe' : ''
 const build = BUILDS[target]
 if (!build) throw new Error(`No arduino-cli build is listed for ${target}.`)
 
-const folder = join(project, 'vendor', 'arduino-cli', target)
-const cli = join(folder, process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli')
-
-if (!existsSync(cli) || !execFileSync(cli, ['version'], { encoding: 'utf8' }).includes(VERSION)) {
-  const [suffix, expected] = build
-  const name = `arduino-cli_${VERSION}_${suffix}`
+/** Downloads an archive, checks it, and unpacks it into vendor/<tool>/<target>. */
+async function download(tool, url, expected) {
+  const name = url.split('/').pop()
   console.log(`Downloading ${name}`)
-  const response = await fetch(`https://github.com/arduino/arduino-cli/releases/download/v${VERSION}/${name}`)
+  const response = await fetch(url)
   if (!response.ok) throw new Error(`Download failed: ${response.status}`)
   const data = Buffer.from(await response.arrayBuffer())
   const actual = createHash('sha256').update(data).digest('hex')
   if (actual !== expected) throw new Error(`Checksum mismatch for ${name}: ${actual}`)
   console.log('Checksum matches')
+  const folder = join(project, 'vendor', tool, target)
   mkdirSync(folder, { recursive: true })
   const archive = join(folder, name)
   writeFileSync(archive, data)
-  execFileSync('tar', ['-xf', archive, '-C', folder])
+  // tar can't open ZIP files on Linux.
+  if (process.platform === 'linux' && name.endsWith('.zip')) execFileSync('unzip', ['-qo', archive, '-d', folder])
+  else execFileSync('tar', ['-xf', archive, '-C', folder])
   rmSync(archive)
 }
+
+/** Runs a tool to see whether the pinned version is already there. */
+const isReady = (file, args, version) =>
+  existsSync(file) && execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).includes(version)
+
+const cli = join(project, 'vendor', 'arduino-cli', target, `arduino-cli${exe}`)
+if (!isReady(cli, ['version'], VERSION)) {
+  await download(
+    'arduino-cli',
+    `https://github.com/arduino/arduino-cli/releases/download/v${VERSION}/arduino-cli_${VERSION}_${build[0]}`,
+    build[1]
+  )
+}
 console.log(execFileSync(cli, ['version'], { encoding: 'utf8' }).trim())
+
+const server = SERVER_BUILDS[target]
+const analyzer = CLANGD_BUILDS[target]
+if (server && analyzer) {
+  const releases = 'https://github.com/arduino/arduino-language-server/releases/download'
+  const marker = join(project, 'vendor', 'arduino-language-server', target, `version-${SERVER_VERSION}`)
+  if (!existsSync(marker)) {
+    await download(
+      'arduino-language-server',
+      `${releases}/${SERVER_VERSION}/arduino-language-server_${SERVER_VERSION}_${server[0]}`,
+      server[1]
+    )
+    writeFileSync(marker, '')
+  }
+  const clangd = join(project, 'vendor', 'clangd', target, `clangd_${CLANGD_VERSION}`, 'bin', `clangd${exe}`)
+  if (!isReady(clangd, ['--version'], CLANGD_VERSION)) {
+    await download(
+      'clangd',
+      `https://github.com/clangd/clangd/releases/download/${CLANGD_VERSION}/clangd-${analyzer[0]}-${CLANGD_VERSION}.zip`,
+      analyzer[1]
+    )
+  }
+  console.log(`Arduino Language Server ${SERVER_VERSION}, clangd ${CLANGD_VERSION}`)
+} else {
+  console.log(`Code suggestions aren't available for ${target}.`)
+}
 
 const data = join(project, '.arduino')
 const env = {

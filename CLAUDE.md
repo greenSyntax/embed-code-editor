@@ -1,0 +1,75 @@
+# Embed Code Editor
+
+Desktop editor for Arduino, ESP32, ESP8266 and Raspberry Pi Pico. Electron, React, TypeScript and Monaco, with `arduino-cli` for builds. macOS first, then Windows, then Linux.
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing how parts work together. Update it when you do.
+
+## Commands
+
+```bash
+npm run setup       # Once: downloads tools to vendor/ and the Uno package to .arduino/
+npm run dev         # Run the app
+npm run typecheck   # Types only
+npm test            # Build, then run all tests
+```
+
+- One test file: `npx electron-vite build && node --test tests/verify.test.mjs`. Tests run the built app in `out/`, so always build first.
+- Open a sketch at start (development only): `EMBED_OPEN_SKETCH=/path/to/Sketch npm run dev`.
+- There is no linter or formatter. Match the code around you: no semicolons, single quotes, two spaces.
+
+## Git
+
+- Never push unless asked. Being asked to commit doesn't include pushing.
+- Never commit `vendor/`, `.arduino/` or `out/`.
+
+## Rules
+
+**Adding a request from the interface to the main process** takes four edits:
+1. The type in `EmbedApi`, in `src/shared/api.ts`
+2. `src/preload/index.ts`
+3. A handler in `registerIpc()` in `src/main/index.ts`, which must call `assertTrusted(event)` first
+4. The call, through `window.embed`
+
+**Security**
+- Keep `sandbox`, `contextIsolation` and `nodeIntegration: false` as they are.
+- Treat everything from the interface as untrusted. Convert and check it in the main process.
+- Sketch file access goes through `resolveInside()` in `sketch.ts`.
+- Pass arguments to programs as arrays. Never build shell commands from text.
+
+**Running arduino-cli**
+- Take its path and environment from `arduinoTools()`. Without that environment it uses the person's own Arduino folders.
+- Use `runCli`, `runJson` or `runWithProgress`. Wrap anything that changes packages or libraries in `exclusive()`.
+- Commands about boards need `sourceArgs()`.
+- After changing boards, libraries or the list of sketch files, call `restartLanguage()`.
+- Every program the app starts must stop when the window closes and when the app exits. See `closed` and `process.on('exit')` in `index.ts`.
+
+**Interface**
+- Icons: `lucide-react` only.
+- Fonts: Fira Code for code, Open Sans for everything else, both from `Assets/`.
+- Colors: syntax colors only in `syntax.ts`, shared colors as variables at the top of `styles.css`.
+- Keep the look minimal. Separate areas with slight differences in shade. Use lines rarely and keep them faint (`--divider`).
+- Toast icons have no background.
+- Text is plain and short, and says what to do next. No jargon.
+- Results and errors appear as toasts, through `showSuccess` and `setError` in `App.tsx`.
+
+**Tests**
+- Every feature and bug fix gets a test that uses the real app through `tests/launch.mjs`.
+- Tests must not need the internet or a connected board. Use a local server or a stand-in, as `boards.test.mjs` and `devices.test.mjs` do.
+- Give each test file its own temporary folder, and remove it afterwards.
+- Look at a screenshot after changing the interface. Many tests save one when a `SCREENSHOT_…` variable is set to a file path.
+
+## Traps
+
+- **Monaco load order:** `import 'monaco-editor/features/register.all.js'` must stay the first import in `src/renderer/src/language.ts`. If a language is registered earlier, the suggestion list silently never opens.
+- **Language server edits:** always send edits with a range. It crashes on a full-text change.
+- **Language server files:** open files with the text on disk, then send unsaved changes as an edit. Otherwise its positions are wrong.
+- **Line numbers:** the language server counts from 0, Monaco from 1.
+- **Preload** must be built as CommonJS, because it is sandboxed.
+- **Full screen:** the CSS `display-mode: fullscreen` query doesn't work in Electron. Use `data-fullscreen` on the root element.
+- **Tabs** hold Monaco models in a ref in `App.tsx`, not in React state. Call `refresh()` after changing them.
+- **Stopping programs:** builds and the language server start other programs, so stop the whole process group, not just the first one.
+- **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
+
+## Not built yet
+
+Upload, Serial Monitor, Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.

@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Sketch } from '../shared/api'
 
 const SOURCE_EXTENSIONS = new Set([
@@ -21,7 +21,7 @@ void loop() {
 }
 `
 
-function isInside(root: string, target: string): boolean {
+export function isInside(root: string, target: string): boolean {
   const path = relative(root, target)
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }
@@ -101,4 +101,24 @@ export async function readSketchFile(root: string, path: string): Promise<string
 
 export async function writeSketchFile(root: string, path: string, content: string): Promise<void> {
   await writeFile(await resolveInside(root, path), content, 'utf8')
+}
+
+/** The Git branch the sketch is on, a short commit ID if it isn't on a branch, or null outside Git. */
+export async function gitBranch(root: string): Promise<string | null> {
+  for (let folder = root; ; folder = dirname(folder)) {
+    const git = join(folder, '.git')
+    const info = await stat(git).catch(() => null)
+    if (info) {
+      try {
+        // In worktrees and submodules, .git is a file that points to the real folder.
+        const pointer = info.isFile() ? /^gitdir: (.+)$/m.exec(await readFile(git, 'utf8'))?.[1] : git
+        if (!pointer) return null
+        const head = (await readFile(join(resolve(folder, pointer.trim()), 'HEAD'), 'utf8')).trim()
+        return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? (/^[0-9a-f]{40,64}$/.test(head) ? head.slice(0, 7) : null)
+      } catch {
+        return null
+      }
+    }
+    if (dirname(folder) === folder) return null
+  }
 }

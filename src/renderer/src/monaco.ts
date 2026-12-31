@@ -3,6 +3,7 @@ import 'monaco-editor/features/register.all.js'
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
+import { followModel } from './language'
 import { syntax } from './syntax'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
@@ -76,13 +77,15 @@ editor.defineTheme('embed-dark', {
     'editor.foreground': syntax.text,
     'editorLineNumber.foreground': syntax.lineNumber,
     'editorLineNumber.activeForeground': '#ffffff',
-    'editor.lineHighlightBackground': '#181818',
+    'editor.lineHighlightBackground': '#1a1a1a',
     'editor.lineHighlightBorder': '#00000000',
     'editor.selectionBackground': '#424ef166',
     'editorCursor.foreground': '#ffffff',
     'editorWidget.background': '#1a1a1a',
     'editorWidget.border': '#333333',
-    focusBorder: '#6a74ff'
+    focusBorder: '#6a74ff',
+    // White at every nesting level, as in the design. Monaco can reset the option that turns these colors off.
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`editorBracketHighlight.foreground${level}`, syntax.text]))
   }
 })
 
@@ -90,12 +93,10 @@ const SOURCE = /\.(ino|pde|h|hh|hpp|c|cc|cpp|cxx)$/i
 
 export const isSource = (path: string): boolean => SOURCE.test(path)
 
-export const createModel = (path: string, text: string): editor.ITextModel => {
-  const model = editor.createModel(text, isSource(path) ? 'arduino' : 'plaintext')
-  // Bracket colors are a model setting; off keeps brackets white, as in the design.
-  model.updateOptions({
-    bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false }
-  })
+export function createModel(path: string, text: string): editor.ITextModel {
+  if (!isSource(path)) return editor.createModel(text, 'plaintext')
+  const model = editor.createModel(text, 'arduino')
+  followModel(model, path)
   return model
 }
 
@@ -139,9 +140,12 @@ export const createEditor = (element: HTMLElement): editor.IStandaloneCodeEditor
     tabSize: 2,
     automaticLayout: true,
     minimap: { enabled: false },
+    overviewRulerBorder: false,
     scrollBeyondLastLine: false,
     padding: { top: 14, bottom: 14 },
-    ariaLabel: 'Code editor'
+    ariaLabel: 'Code editor',
+    // Lets suggestions and hints reach past the edge of the code area.
+    fixedOverflowWidgets: true
   })
   // Monaco measures characters once, so measure again when the font is ready.
   void document.fonts.load("14px 'Fira Code'").then(() => editor.remeasureFonts())

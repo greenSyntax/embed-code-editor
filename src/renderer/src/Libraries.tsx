@@ -9,12 +9,13 @@ interface Props {
   query: string
   onChange: (state: LibrariesState) => void
   onError: (error: unknown) => void
+  onSuccess: (text: string) => void
   /** Null when no source file is open. */
   onInclude: ((headers: string[]) => void) | null
 }
 
-export function Libraries({ visible, state, query, onChange, onError, onInclude }: Props): React.JSX.Element {
-  const { task, progress, run } = useTask(onChange, onError)
+export function Libraries({ visible, state, query, onChange, onError, onSuccess, onInclude }: Props): React.JSX.Element {
+  const { task, progress, run } = useTask(onChange, onError, onSuccess)
   const [found, setFound] = useState<{ query: string; items: CatalogLibrary[] } | null>(null)
   const text = query.trim()
   const needsRefresh = visible && state?.needsRefresh
@@ -50,8 +51,13 @@ export function Libraries({ visible, state, query, onChange, onError, onInclude 
   const installed = state.installed.filter(matches)
   const names = new Set(state.installed.map((item) => item.name))
   const available = found?.items.filter((item) => !names.has(item.name)) ?? []
-  const install = (name: string, label = 'Installing'): void =>
-    void run(`${label} ${name}`, () => window.embed.installLibrary(name), true)
+  const install = (name: string, update = false): void =>
+    void run(
+      `${update ? 'Updating' : 'Installing'} ${name}`,
+      () => window.embed.installLibrary(name),
+      `${name} ${update ? 'updated' : 'installed'}`,
+      true
+    )
 
   return (
     <div className="boards">
@@ -59,7 +65,7 @@ export function Libraries({ visible, state, query, onChange, onError, onInclude 
       <h2>
         Installed
         <button className="icon" title="Import a ZIP file" aria-label="Import a ZIP file" disabled={!!task}
-          onClick={() => void run('Importing library', window.embed.importLibrary)}>
+          onClick={() => void run('Importing library', window.embed.importLibrary, 'Library imported')}>
           <FileArchive size={15} />
         </button>
       </h2>
@@ -70,13 +76,13 @@ export function Libraries({ visible, state, query, onChange, onError, onInclude 
             <strong>{item.name}</strong>
             <small>{[item.author.replace(/\s*<.*?>/g, ''), item.version].filter(Boolean).join(' · ')}</small>
             {item.update && (
-              <button className="small" disabled={!!task} onClick={() => install(item.name, 'Updating')}>Update to {item.update}</button>
+              <button className="small" disabled={!!task} onClick={() => install(item.name, true)}>Update to {item.update}</button>
             )}
             {onInclude && item.includes.length > 0 && (
               <button className="small" title={item.includes.join(', ')} aria-label={`Include ${item.name}`} onClick={() => onInclude(item.includes)}>Include</button>
             )}
             <button className="small" disabled={!!task} aria-label={`Remove ${item.name}`}
-              onClick={() => void run(`Removing ${item.name}`, () => window.embed.removeLibrary(item.name))}>
+              onClick={() => void run(`Removing ${item.name}`, () => window.embed.removeLibrary(item.name), `${item.name} removed`)}>
               Remove
             </button>
           </li>
@@ -85,7 +91,7 @@ export function Libraries({ visible, state, query, onChange, onError, onInclude 
       <h2>
         Available
         <button className="icon" title="Update library list" aria-label="Update library list" disabled={!!task}
-          onClick={() => void run('Updating library list', window.embed.refreshLibraries)}>
+          onClick={() => void run('Updating library list', window.embed.refreshLibraries, 'Library list updated')}>
           <RefreshCw size={14} />
         </button>
       </h2>
