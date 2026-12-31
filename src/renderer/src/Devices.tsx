@@ -1,32 +1,68 @@
+import { Check } from 'lucide-react'
 import type { Device, DeviceState } from '../../shared/api'
 
-function Row({ device }: { device: Device }): React.JSX.Element {
+/** A port without the part that is the same for every port on a Mac or Linux. */
+export const shortPort = (address: string): string => address.replace(/^\/dev\/(cu\.|tty\.)?/, '')
+
+/** The device to upload to: the chosen one, or else the only board connected. */
+export function uploadTarget(devices: Device[], chosen: string | null): Device | null {
+  const connected = devices.filter((device) => device.connected)
+  const boards = connected.filter((device) => device.likelyBoard)
+  return connected.find((device) => device.address === chosen) ?? (boards.length === 1 ? boards[0]! : null)
+}
+
+interface RowProps {
+  device: Device
+  selected: boolean
+  onChoose: (address: string) => void
+}
+
+function Row({ device, selected, onChoose }: RowProps): React.JSX.Element {
   return (
-    <li className="device">
-      <i className="light" data-on={device.connected} aria-hidden />
-      <div>
-        <strong>{device.name}</strong>
-        <span className="port">{device.address}</span>
-        <small>
-          {device.connected ? 'Connected' : 'Disconnected'}
-          {device.usbId && ` · USB ${device.usbId}`}
-        </small>
-        {device.serialNumber && <small>Serial {device.serialNumber}</small>}
-      </div>
+    <li>
+      <button
+        className="device"
+        aria-pressed={selected}
+        disabled={!device.connected}
+        title={device.connected ? 'Upload to this device' : undefined}
+        onClick={() => onChoose(device.address)}
+      >
+        <i className="light" data-on={device.connected} aria-hidden />
+        <span>
+          <strong>{device.name}</strong>
+          <span className="port">{device.address}</span>
+          <small>
+            {device.connected ? 'Connected' : 'Disconnected'}
+            {device.usbId && ` · USB ${device.usbId}`}
+          </small>
+          {device.serialNumber && <small>Serial {device.serialNumber}</small>}
+        </span>
+        {selected && <Check size={16} aria-hidden />}
+      </button>
     </li>
   )
 }
 
-export function Devices({ state }: { state: DeviceState }): React.JSX.Element {
-  const boards = state.devices
+interface Props {
+  state: DeviceState
+  selected: string | null
+  onChoose: (address: string) => void
+}
+
+export function Devices({ state, selected, onChoose }: Props): React.JSX.Element {
+  const usb = state.devices
     .filter((device) => device.usb)
     .sort((a, b) => Number(b.connected) - Number(a.connected))
   const system = state.devices.filter((device) => !device.usb)
+  const row = (device: Device): React.JSX.Element => (
+    <Row key={device.address} device={device} selected={device.address === selected} onChoose={onChoose} />
+  )
   return (
     <>
       {state.error && <p className="empty" role="status">{state.error}</p>}
-      {boards.length > 0 && <ul aria-label="USB devices">{boards.map((device) => <Row key={device.address} device={device} />)}</ul>}
-      {!boards.some((device) => device.connected) && (
+      {usb.some((device) => device.connected) && !selected && <p className="empty">Choose the device to upload to.</p>}
+      {usb.length > 0 && <ul aria-label="USB devices">{usb.map(row)}</ul>}
+      {!usb.some((device) => device.connected) && (
         <p className="empty">
           No device connected. Plug in your board with a USB cable. If it doesn't appear, the cable may be charge-only
           or the board may need a USB driver.
@@ -35,7 +71,7 @@ export function Devices({ state }: { state: DeviceState }): React.JSX.Element {
       {system.length > 0 && (
         <details>
           <summary>Other ports ({system.length})</summary>
-          <ul>{system.map((device) => <Row key={device.address} device={device} />)}</ul>
+          <ul>{system.map(row)}</ul>
         </details>
       )}
     </>

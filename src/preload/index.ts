@@ -47,6 +47,12 @@ const api: EmbedApi = {
   askLanguage: (question, path, line, character, trigger) =>
     ipcRenderer.invoke('language:ask', question, path, line, character, trigger),
   verify: () => ipcRenderer.invoke('build:verify'),
+  upload: (port) => ipcRenderer.invoke('build:upload', port),
+  onUploading: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('build:uploading', handler)
+    return () => ipcRenderer.removeListener('build:uploading', handler)
+  },
   stopBuild: () => ipcRenderer.send('build:stop'),
   setUnsaved: (value) => ipcRenderer.send('unsaved:set', value),
   askUnsaved: (path) => ipcRenderer.invoke('unsaved:ask', path),

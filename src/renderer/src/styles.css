@@ -104,7 +104,9 @@ kbd { padding: 1px 6px; border-radius: 4px; background: rgb(255 255 255 / 0.12);
 
 main { grid-area: main; border-left: 1px solid var(--divider); display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
 .toolbar { display: flex; gap: 10px; flex: none; align-items: center; height: 56px; padding: 0 16px; }
-.pill { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--control); }
+.pill { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--control); min-width: 0; }
+.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill svg { flex: none; }
 .tabs { display: flex; flex: none; gap: 4px; height: 38px; padding: 0 12px 4px; overflow-x: auto; scrollbar-width: none; }
 .tabs:empty { display: none; }
 .tab { display: flex; flex: none; align-items: center; padding-right: 6px; border-radius: 8px; color: var(--muted); }
@@ -158,14 +160,18 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .problem small { display: block; color: var(--muted); font-size: 12px; }
 .place { flex: none; margin-left: auto; color: var(--muted); }
 
-.action { height: 32px; margin-left: auto; padding: 0 14px; border-radius: 8px; background: var(--control); }
+.actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.action { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--control); }
 .action.primary { background: var(--accent); }
 
 .light { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8d9295; }
 .light[data-on='true'] { background: #75d563; }
-.device { display: flex; gap: 10px; padding: 8px 10px; user-select: text; }
+.device { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.device:hover:enabled { background: rgb(255 255 255 / 0.05); }
+.device[aria-pressed='true'] { background: rgb(255 255 255 / 0.1); }
+.device svg { flex: none; margin: 2px 0 0 auto; }
 .device .light { margin-top: 6px; }
-.device div { min-width: 0; overflow-wrap: anywhere; }
+.device > span { min-width: 0; overflow-wrap: anywhere; }
 .device strong { display: block; font-weight: 600; }
 .device .port { display: block; font: 12px/1.6 'Fira Code', monospace; font-variant-ligatures: none; }
 .device small { display: block; color: #d3d6d8; font-size: 12px; }

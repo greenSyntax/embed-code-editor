@@ -54,7 +54,7 @@ npm test            # Build, then run all tests
 
 **Tests**
 - Every feature and bug fix gets a test that uses the real app through `tests/launch.mjs`.
-- Tests must not need the internet or a connected board. Use a local server or a stand-in, as `boards.test.mjs` and `devices.test.mjs` do.
+- Tests must not need the internet or a connected board. Use a local server or a stand-in, as `boards.test.mjs` and `devices.test.mjs` do. Never upload to a real device from a test: use `fake-uno.py`, as `upload.test.mjs` does.
 - Give each test file its own temporary folder, and remove it afterwards.
 - Look at a screenshot after changing the interface. Many tests save one when a `SCREENSHOT_…` variable is set to a file path.
 
@@ -67,9 +67,11 @@ npm test            # Build, then run all tests
 - **Preload** must be built as CommonJS, because it is sandboxed.
 - **Full screen:** the CSS `display-mode: fullscreen` query doesn't work in Electron. Use `data-fullscreen` on the root element.
 - **Tabs** hold Monaco models in a ref in `App.tsx`, not in React state. Call `refresh()` after changing them.
-- **Stopping programs:** builds and the language server start other programs, so stop the whole process group, not just the first one.
+- **Stopping programs:** arduino-cli starts upload tools in a process group of their own, so stopping its group misses them. Use `stopTree()` in `processes.ts`.
+- **Failed uploads:** arduino-cli writes its JSON report to stderr, not stdout.
+- **Upload ports:** don't pass `--protocol`. arduino-cli then refuses ports it hasn't detected, including the simulated board.
 - **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
 
 ## Not built yet
 
-Upload, Serial Monitor, Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.
+Serial Monitor, Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.

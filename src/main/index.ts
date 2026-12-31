@@ -6,7 +6,7 @@ import {
   addSource, boardsState, chooseBoard, currentBoard, installPackage, refreshBoards,
   removePackage, removeSource
 } from './boards'
-import { isBuilding, stopBuild, verifySketch } from './build'
+import { isBuilding, stopBuild, uploadSketch, verifySketch } from './build'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
@@ -150,7 +150,7 @@ function buildMenu(): void {
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
       ]
     },
-    { label: 'Sketch', submenu: [command('Verify', 'CmdOrCtrl+R', 'verify')] },
+    { label: 'Sketch', submenu: [command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload')] },
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -350,12 +350,25 @@ function registerIpc(): void {
       return askLanguage(question, String(path), Number(line), Number(character), trigger ? String(trigger) : undefined)
     }
   )
-  ipcMain.handle('build:verify', (event) => {
-    assertTrusted(event)
+  const boardForBuild = (): Board => {
     const board = currentBoard()
     if (!board) throw new Error('Choose a board first.')
     if (toolsBusy()) throw new Error('Wait for the install to finish.')
-    return verifySketch(openRoot(), board)
+    return board
+  }
+  ipcMain.handle('build:verify', (event) => {
+    assertTrusted(event)
+    return verifySketch(openRoot(), boardForBuild())
+  })
+  ipcMain.handle('build:upload', (event, port: unknown) => {
+    const target = assertTrusted(event)
+    // Only ports found on this computer reach the command line.
+    if (!deviceState().devices.some((device) => device.connected && device.address === port)) {
+      throw new Error('That device is no longer connected.')
+    }
+    return uploadSketch(openRoot(), boardForBuild(), String(port), () => {
+      if (!target.isDestroyed()) target.webContents.send('build:uploading')
+    })
   })
   ipcMain.on('build:stop', (event) => {
     assertTrusted(event)

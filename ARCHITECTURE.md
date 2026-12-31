@@ -24,7 +24,7 @@ flowchart TD
 
 | Tool | Used for |
 |---|---|
-| [arduino-cli](https://github.com/arduino/arduino-cli) | Compiling, board packages, libraries, finding connected boards |
+| [arduino-cli](https://github.com/arduino/arduino-cli) | Compiling, uploading, board packages, libraries, finding connected boards |
 | [Arduino Language Server](https://github.com/arduino/arduino-language-server) | Code suggestions. It turns a sketch into C++ that clangd can read |
 | [clangd](https://github.com/clangd/clangd) | The C++ analysis behind the suggestions |
 
@@ -36,7 +36,8 @@ flowchart TD
 |---|---|
 | `index.ts` | The window, the menu, app start and exit, and every request from the interface |
 | `sketch.ts` | Opening, creating, reading and saving sketch files, and reading the Git branch |
-| `build.ts` | Verify: runs one compile at a time and turns the result into problems and memory use |
+| `build.ts` | Verify and Upload: runs one at a time, and turns the result into problems, memory use and advice |
+| `processes.ts` | Stops a program and everything it started |
 | `cli.ts` | Runs arduino-cli, reports progress, and allows only one board or library change at a time |
 | `boards.ts` | Board packages, package addresses and the chosen board |
 | `libraries.ts` | Library search, install, ZIP import and removal |
@@ -73,6 +74,14 @@ flowchart TD
 4. Stopping ends arduino-cli and every compiler it started.
 
 Builds are kept in the app's data folder, one per sketch and board, so the next one is faster. Nothing is written into the sketch.
+
+### Upload
+
+1. The sketch is compiled first, exactly as for Verify. If that fails, nothing is sent.
+2. `arduino-cli upload` sends the result to the chosen device. It runs the right tool for the board, such as avrdude or esptool.
+3. Familiar errors are explained in plain words. The tool's own text is always in Output.
+
+If one board is connected, it is used automatically. A USB device that isn't recognized as a board is never chosen automatically, because it could be something else, such as a monitor or a phone. The person has to choose it in Devices.
 
 ### Boards and libraries
 
@@ -117,13 +126,13 @@ Sketches, libraries and package lists can come from strangers, so the interface 
 - It runs sandboxed, without access to Node.js, and can only use `window.embed`.
 - The main process accepts requests only from the app's own page.
 - File access is limited to the open sketch, including through symbolic links.
-- Library names must be in Arduino's list, and board and package IDs must have the right form, before they reach a command.
+- Library names must be in Arduino's list, ports must belong to a connected device, and board and package IDs must have the right form, before they reach a command.
 - Built versions have a content policy that blocks outside scripts. The app never navigates away from its own page, and only `https` links open, in the browser.
 - Downloads made by `npm run setup` are checked against checksums in the script.
 
 ## Tests
 
-The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling and code suggestions use the real tools. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
+The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling, uploading and code suggestions use the real tools. Uploads go to a simulated Arduino Uno (`tests/fake-uno.py`) on a virtual serial port. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
 
 ## Decisions
 
@@ -137,12 +146,12 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 
 ## Not built yet
 
-- Upload and Serial Monitor
+- Serial Monitor
 - Go to Definition, and errors while typing
 - Breakpoint debugger
 - Settings screen and board options
 - Installers
 
-Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno.
+Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading only with a simulated one.
 
 Arduino Language Server is licensed under AGPL-3.0 and arduino-cli under GPL-3.0. Check what both require before releasing an app that includes them.

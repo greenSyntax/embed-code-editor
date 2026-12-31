@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Plug, Plus, Search, Settings, Square, TriangleAlert, X
+  ArrowUp, Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Plug, Plus, Search, Settings, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
-  BoardsState, BuildResult, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
+  BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
 } from '../../shared/api'
 import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
-import { Devices } from './Devices'
+import { Devices, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
 import { StatusBar } from './StatusBar'
@@ -41,6 +41,11 @@ const OUTPUT_TABS = ['Output', 'Problems', 'Serial logs'] as const
 
 const memoryText = (label: string, { used, max }: MemoryUse): string =>
   `${label} ${used.toLocaleString()} of ${max.toLocaleString()} bytes (${Math.round((used / max) * 100)}%)`
+
+function statusText({ status, upload }: BuildResult): string {
+  if (upload) return { ok: 'Uploaded', failed: 'Upload failed', stopped: 'Stopped' }[upload.status]
+  return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
+}
 
 const isUnsaved = (tab: Tab): boolean => tab.model.getAlternativeVersionId() !== tab.savedVersion
 
@@ -82,7 +87,13 @@ export function App(): React.JSX.Element {
   const [boards, setBoards] = useState<BoardsState | null>(null)
   const [libraries, setLibraries] = useState<LibrariesState | null>(null)
   const [ports, setPorts] = useState<DeviceState>({ devices: [], error: null })
-  const [building, setBuilding] = useState(false)
+  const [port, setPort] = useState(() => localStorage.getItem('port'))
+  const target = uploadTarget(ports.devices, port)
+  const choosePort = useCallback((address: string) => {
+    setPort(address)
+    localStorage.setItem('port', address)
+  }, [])
+  const [stage, setStage] = useState<'verifying' | 'uploading' | null>(null)
   const [result, setResult] = useState<BuildResult | null>(null)
 
   const host = useRef<HTMLDivElement>(null)
@@ -97,6 +108,7 @@ export function App(): React.JSX.Element {
   // Changes with every build or sketch switch, so a late result can be ignored.
   const buildId = useRef(0)
   const buildActive = useRef(false)
+  const uploading = useRef(false)
 
   const refresh = useCallback(() => {
     const all = [...tabs.current.values()]
@@ -228,6 +240,8 @@ export function App(): React.JSX.Element {
   const switchSketch = useCallback(
     (pick: () => Promise<Sketch | null>) =>
       run(async () => {
+        // Opening another sketch stops the build, which could leave the board half written.
+        if (uploading.current) throw new Error('Wait for the upload to finish, or stop it first.')
         if (!(await settle([...tabs.current.keys()]))) return
         const next = await pick()
         if (next) await load(next)
@@ -243,7 +257,8 @@ export function App(): React.JSX.Element {
     [drop, run, settle]
   )
 
-  const verify = useCallback(async () => {
+  /** Compiles the sketch. With a device, also sends it there. */
+  const build = useCallback(async (device: Device | null) => {
     if (buildActive.current || busy.current || !tabs.current.size) return
     if (boards && !boards.board) {
       openPanel('boards')
@@ -259,21 +274,38 @@ export function App(): React.JSX.Element {
     if (!saved) return
     const id = ++buildId.current
     buildActive.current = true
-    setBuilding(true)
+    uploading.current = device !== null
+    setStage('verifying')
     showResult(null)
     setOutput('Output')
     try {
-      const next = await window.embed.verify()
+      const next = await (device ? window.embed.upload(device.address) : window.embed.verify())
       if (id !== buildId.current) return
       showResult(next)
       if (next.problems.some((problem) => problem.severity === 'error')) setOutput('Problems')
+      const { upload } = next
+      if (upload?.status === 'ok') {
+        showSuccess(`Uploaded to ${boards?.board?.name ?? 'your board'}`)
+        if (upload.port !== device?.address) choosePort(upload.port)
+      } else if (upload?.status === 'failed') setError(upload.hint ?? 'The upload failed. See Output for details.')
     } catch (problem) {
       if (id === buildId.current) setError(messageOf(problem))
     } finally {
       buildActive.current = false
-      setBuilding(false)
+      uploading.current = false
+      setStage(null)
     }
-  }, [boards, openPanel, run, save, showResult])
+  }, [boards, choosePort, openPanel, run, save, showResult, showSuccess])
+  const verify = useCallback(() => build(null), [build])
+  const upload = useCallback(async () => {
+    if (target) return build(target)
+    openPanel('devices')
+    setError(ports.devices.some((device) => device.usb && device.connected)
+      ? 'Choose the device to upload to.'
+      : 'Connect your board with a USB cable first.')
+  }, [build, openPanel, ports, target])
+
+  useEffect(() => window.embed.onUploading(() => setStage('uploading')), [])
 
   const goTo = (problem: Problem): void => {
     const { path, line, column } = problem
@@ -324,13 +356,14 @@ export function App(): React.JSX.Element {
       'move-console': moveConsole,
       'toggle-pane': togglePane,
       verify: () => void verify(),
+      upload: () => void upload(),
       'request-close': () =>
         void run(async () => {
           if (await settle([...tabs.current.keys()])) window.embed.closeWindow()
         })
     }
     return window.embed.onMenu((command) => actions[command]())
-  }, [closeTab, focusSearch, moveConsole, togglePane, run, save, settle, switchSketch, verify])
+  }, [closeTab, focusSearch, moveConsole, togglePane, run, save, settle, switchSketch, upload, verify])
 
   useEffect(() => {
     void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem)))
@@ -423,7 +456,7 @@ export function App(): React.JSX.Element {
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
-        {panel === 'devices' && <Devices state={ports} />}
+        {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} />}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
         {panel === 'sketch' && sketch && (
           <>
@@ -478,17 +511,24 @@ export function App(): React.JSX.Element {
             </button>
           )}
           <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
-            <Cpu size={16} aria-hidden /> {boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}
+            <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}</span>
           </button>
-          <button className="pill" title="Show devices" onClick={() => openPanel('devices')}>
-            <i className="light" data-on={connected > 0} aria-hidden />
-            {connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}
+          <button className="pill" title={target ? `Uploads go to ${target.name} on ${target.address}` : 'Show devices'} onClick={() => openPanel('devices')}>
+            <i className="light" data-on={connected > 0 || target !== null} aria-hidden />
+            <span>{target ? shortPort(target.address) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
           </button>
-          {building ? (
-            <button className="action" onClick={() => window.embed.stopBuild()}><Square size={14} aria-hidden /> Stop</button>
-          ) : (
-            sketch && <button className="action primary" title="Save all files and compile" onClick={() => void verify()}><Check size={16} aria-hidden /> Verify</button>
-          )}
+          <div className="actions">
+            {stage ? (
+              <button className="action" onClick={() => window.embed.stopBuild()}><Square size={14} aria-hidden /> Stop</button>
+            ) : (
+              sketch && (
+                <>
+                  <button className="action" title="Save all files and compile" onClick={() => void verify()}><Check size={16} aria-hidden /> Verify</button>
+                  <button className="action primary" title="Compile and send to the board" onClick={() => void upload()}><ArrowUp size={16} aria-hidden /> Upload</button>
+                </>
+              )
+            )}
+          </div>
         </div>
         <div className="work" data-console={consoleSide}>
         <div className="code">
@@ -530,8 +570,8 @@ export function App(): React.JSX.Element {
                 {name === 'Problems' && !!result?.problems.length && <span className="count">{result.problems.length}</span>}
               </button>
             ))}
-            <span className="status" role="status" data-status={building ? 'building' : result?.status}>
-              {building ? 'Verifying…' : result && { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[result.status]}
+            <span className="status" role="status" data-status={stage ?? result?.upload?.status ?? result?.status}>
+              {stage ? { verifying: 'Verifying…', uploading: 'Uploading…' }[stage] : result && statusText(result)}
             </span>
             <button
               className="icon move"
@@ -547,7 +587,12 @@ export function App(): React.JSX.Element {
               <p>{memoryText('Flash', result.flash)} · {memoryText('RAM', result.ram)}</p>
             )}
             {output === 'Output' && (
-              <pre>{building ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…` : (result?.output ?? 'Build output will appear here.')}</pre>
+              <pre>
+                {stage === 'uploading' ? `Uploading ${sketch?.name} to ${boards?.board?.name ?? 'your board'}. Keep it connected…`
+                  : stage ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…`
+                  : result ? [result.upload?.hint, result.upload?.output, result.output].filter(Boolean).join('\n\n')
+                  : 'Build output will appear here.'}
+              </pre>
             )}
             {output === 'Problems' && !result?.problems.length && (
               <p>{result?.status === 'failed' ? 'The build failed. See Output for details.' : 'No problems.'}</p>

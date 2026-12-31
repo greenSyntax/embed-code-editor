@@ -76,6 +76,8 @@ export interface Device {
   name: string
   /** False for ports built into the computer, such as Bluetooth. */
   usb: boolean
+  /** True when it is, or could well be, a board. Only these are chosen for uploads automatically. */
+  likelyBoard: boolean
   usbId: string | null
   serialNumber: string | null
   connected: boolean
@@ -110,6 +112,17 @@ export interface BuildResult {
   problems: Problem[]
   flash: MemoryUse | null
   ram: MemoryUse | null
+  /** How sending it to the board went, or null if that wasn't asked for or the build failed. */
+  upload: UploadResult | null
+}
+
+export interface UploadResult {
+  status: 'ok' | 'failed' | 'stopped'
+  output: string
+  /** What to try next, when the failure is a familiar one. */
+  hint: string | null
+  /** Where the board is now. Some boards change port when they restart. */
+  port: string
 }
 
 export interface LanguageState {
@@ -133,6 +146,7 @@ export type MenuCommand =
   | 'close-tab'
   | 'search'
   | 'verify'
+  | 'upload'
   | 'move-console'
   | 'toggle-pane'
   | 'request-close'
@@ -177,6 +191,10 @@ export interface EmbedApi {
   /** The language server's answer, or null when it has none. */
   askLanguage(question: LanguageQuestion, path: string, line: number, character: number, trigger?: string): Promise<unknown>
   verify(): Promise<BuildResult>
+  /** Compiles the sketch, then sends it to the board on a port. */
+  upload(port: string): Promise<BuildResult>
+  /** Called when compiling is done and sending begins. */
+  onUploading(listener: () => void): () => void
   stopBuild(): void
   setUnsaved(hasUnsaved: boolean): void
   askUnsaved(path: string): Promise<UnsavedChoice>

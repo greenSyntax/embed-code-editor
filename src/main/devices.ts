@@ -72,6 +72,7 @@ function apply(event: PortEvent): void {
       address,
       name: event.matching_boards?.[0]?.name ?? (vendor ? (USB_VENDORS[vendor] ?? 'USB serial device') : 'System port'),
       usb: Boolean(vendor),
+      likelyBoard: Boolean(event.matching_boards?.length || (vendor && USB_VENDORS[vendor])),
       usbId: vendor ? `${vendor}:${properties.pid?.toLowerCase().replace(/^0x/, '') ?? '?'}` : null,
       serialNumber: properties.serialNumber || null,
       connected: true

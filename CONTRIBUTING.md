@@ -9,7 +9,7 @@ Thanks for helping. Bug reports, ideas, documentation and code are all welcome.
 ## Where help is most useful
 
 - **Windows and Linux.** There is code for both, but nobody has tested it. Trying the app there and reporting what breaks is a big help.
-- **Boards.** Code suggestions have been tested only with Arduino Uno. Reports for ESP32, ESP8266 and Raspberry Pi Pico are welcome.
+- **Boards.** Code suggestions have been tested only with Arduino Uno, and uploading only with a simulated one. Reports for ESP32, ESP8266 and Raspberry Pi Pico are welcome.
 - **Planned features.** They are listed in the [README](README.md#planned).
 
 For anything larger than a small fix, open an issue first, so we can agree on the approach before you spend time on it.

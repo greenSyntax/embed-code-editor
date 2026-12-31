@@ -6,7 +6,7 @@
 
 A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
 
-> **Early development.** You can write and compile sketches today. Uploading to a board and the Serial Monitor are not built yet.
+> **Early development.** You can write, compile and upload sketches today. Uploading has been tested only with a simulated Arduino Uno. The Serial Monitor is not built yet.
 
 ![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
 
@@ -17,13 +17,13 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Editor:** create and open sketches, edit in tabs, search files, and Arduino/C++ syntax colors
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch, jump to errors, and see flash and RAM use
+- **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
 - **Devices:** see USB boards as they are plugged in and unplugged
 
 ## Planned
 
-- Upload to a board
 - Serial Monitor with log filters
 - Board options, such as ESP32 flash size and partitions
 - Library examples and older library versions
@@ -45,7 +45,7 @@ npm run setup
 npm run dev
 ```
 
-`npm run setup` downloads arduino-cli, [Arduino Language Server](https://github.com/arduino/arduino-language-server) (AGPL-3.0) and [clangd](https://github.com/clangd/clangd), checks them against pinned checksums, and installs the Arduino AVR package (Uno, Nano, Mega). It uses about 820 MB, all inside the project folder. Other boards can be installed from the Boards screen.
+`npm run setup` downloads Electron, arduino-cli, [Arduino Language Server](https://github.com/arduino/arduino-language-server) (AGPL-3.0) and [clangd](https://github.com/clangd/clangd), checks them against known checksums, and installs the Arduino AVR package (Uno, Nano, Mega). The tools and package use about 820 MB inside the project folder, besides Electron. Other boards can be installed from the Boards screen.
 
 On Apple Silicon Macs, the Arduino AVR compiler needs Rosetta:
 
