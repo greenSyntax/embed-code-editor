@@ -42,7 +42,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 
 1. Set up the Pi with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose a user name and password, add your Wi-Fi, and turn on SSH.
 2. In the app, choose File, New Python Project.
-3. Open Devices and press Add Raspberry Pi. Enter the Pi's address, usually `raspberrypi.local`, with its user name and password.
+3. Open Devices and press Add Raspberry Pi. Enter the Pi's address, usually `raspberrypi.local`, with its user name and password. If you already sign in with an SSH key, leave the password empty.
 4. Press Run. The app runs `main.py`.
 
 The password is used once and isn't saved. The app adds its own key to the Pi instead, and takes it off when you remove the Pi from the list. The project is copied to the `embed` folder in the Pi's home folder. The original Pi Zero, without a W, has no Wi-Fi.

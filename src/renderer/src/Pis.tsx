@@ -66,8 +66,8 @@ export function Pis({ state, onChange, onError, onSuccess }: Props): React.JSX.E
         <form onSubmit={(event) => { event.preventDefault(); void add() }}>
           <label>Address<input value={host} autoFocus spellCheck={false} onChange={(event) => setHost(event.target.value)} /></label>
           <label>User name<input value={user} spellCheck={false} autoCapitalize="off" onChange={(event) => setUser(event.target.value)} /></label>
-          <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          <small>Used once to connect, and never saved. The Pi needs SSH turned on, and both must be on the same network.</small>
+          <label>Password<input type="password" value={password} placeholder="Empty to use your SSH key" onChange={(event) => setPassword(event.target.value)} /></label>
+          <small>Leave the password empty if this computer's SSH key can already sign in. A password is used once and never saved. The Pi needs SSH turned on, and both must be on the same network.</small>
           <div>
             <button className="small" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</button>
             <button className="small" type="button" disabled={busy} onClick={() => { setAdding(false); setPassword('') }}>Cancel</button>

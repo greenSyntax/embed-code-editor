@@ -47,7 +47,7 @@ npm test            # Build, then run all tests
 **Raspberry Pi**
 - `sketch.kind` is `python` for these projects. They have no board or build. Pyright gives suggestions and checks, through `python.ts`.
 - Commands in `piPrograms.ts` are fixed text. Send everything that changes as JSON on their input, and never use a single quote in them.
-- Never save, log or send back a password. Never send anything to a Pi whose fingerprint has changed.
+- Never save, log or send back a password or the person's own SSH keys. Never send anything to a Pi whose fingerprint has changed.
 - A program on the Pi must stop when the connection closes. Test changes with `fake-pi.mjs`.
 - A Pico is a board, not one of these.
 - `assets/python/gpiozero.pyi` describes gpiozero for suggestions. Check changes against the real library.

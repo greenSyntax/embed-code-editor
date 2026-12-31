@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import ssh2 from 'ssh2'
 import { fakePi } from './fake-pi.mjs'
 import { launch } from './launch.mjs'
 
@@ -17,7 +18,12 @@ before(async () => {
   await writeFile(join(root, 'parts', 'greeting.py'), 'def hello(name):\n    print(f"Hello {name}")\n')
   await writeFile(join(root, 'old.txt'), 'old')
   pi = await fakePi(home)
-  ;({ app, page } = await launch(temp, root))
+  // Keeps the tests away from the person's own SSH keys and settings.
+  await mkdir(join(temp, 'bin'))
+  await writeFile(join(temp, 'bin', 'ssh'), '#!/bin/sh\necho "$@" > "$HOME/asked.txt"\necho "identityfile ~/.ssh/id_missing"\necho "identityfile ~/.ssh/my key"\n')
+  await chmod(join(temp, 'bin', 'ssh'), 0o755)
+  await mkdir(join(temp, '.ssh'))
+  ;({ app, page } = await launch(temp, root, { HOME: temp, SSH_AUTH_SOCK: '', PATH: `${join(temp, 'bin')}:${process.env.PATH}` }))
 })
 
 after(async () => {
@@ -63,9 +69,36 @@ test('asks for a Raspberry Pi, and has nothing for boards', async () => {
   await toast('Add your Raspberry Pi first')
 })
 
+test("adds a Pi without a password, with the person's own SSH key", async () => {
+  const address = `127.0.0.1:${pi.port}`
+  const add = () => page.evaluate((host) => window.embed.addPi(host, 'pi', ''), address)
+  await assert.rejects(add(), /No SSH key was found/)
+  const mine = join(temp, '.ssh', 'my key')
+  await writeFile(mine, ssh2.utils.generateKeyPairSync('ed25519', { passphrase: 'secret', cipher: 'aes256-cbc' }).private)
+  await assert.rejects(add(), /locked with a passphrase/)
+  const key = ssh2.utils.generateKeyPairSync('ed25519', { comment: 'mine' })
+  await writeFile(mine, key.private)
+  await assert.rejects(add(), /did not accept this computer's SSH key/)
+  await mkdir(join(home, '.ssh'), { recursive: true })
+  await writeFile(join(home, '.ssh', 'authorized_keys'), `${key.public}\n`)
+  await button('Add Raspberry Pi').click()
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
+  await page.getByLabel('User name').fill('pi')
+  await shot('key')
+  await button('Connect').click()
+  await toast('Connected to Raspberry Pi Zero W')
+  assert.equal((await readFile(join(temp, 'asked.txt'), 'utf8')).trim(), `-G -l pi -p ${pi.port} -- 127.0.0.1`)
+  // Removing it takes away only the app's own key.
+  await button('Remove Raspberry Pi Zero W Rev 1.1').click()
+  await toast('removed')
+  assert.equal(await readFile(join(home, '.ssh', 'authorized_keys'), 'utf8'), `${key.public}\n`)
+  await rm(join(home, '.ssh', 'authorized_keys'))
+  await page.locator('.pill', { hasText: 'Add a Raspberry Pi' }).waitFor()
+})
+
 test('adds a Pi with a password that is not saved', async () => {
   await button('Add Raspberry Pi').click()
-  await page.getByLabel('Address').fill(`127.0.0.1:${pi.port}`)
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`127.0.0.1:${pi.port}`)
   await page.getByLabel('User name').fill('pi')
   await page.getByLabel('Password').fill('wrong')
   await button('Connect').click()

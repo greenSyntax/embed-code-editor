@@ -1,9 +1,11 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app } from 'electron'
-import { Client, utils, type ClientChannel, type ConnectConfig } from 'ssh2'
+import { Client, utils, type AnyAuthMethod, type ClientChannel, type ConnectConfig } from 'ssh2'
 import type { BuildResult, Problem } from '../shared/api'
 import type { Pi, PisState } from '../shared/pi'
 import { FORGET, RUN, SETUP } from './piPrograms'
@@ -13,7 +15,7 @@ import { saveSettings, settings, type SavedPi } from './settings'
 import { loadSketch } from './sketch'
 
 // Runs Python projects on a Raspberry Pi over SSH.
-// The password is used once, to let this app's own key sign in. It is never saved.
+// The password, or the person's own SSH key, is used once, to let this app's own key sign in. It is never saved.
 
 const CONNECT_LIMIT = 20_000
 const MAX_PROJECT_BYTES = 20 * 1024 * 1024
@@ -51,9 +53,11 @@ function addressOf(host: string): { host: string; port: number } {
 
 const OTHER_PI = 'This is not the same Raspberry Pi as before, so nothing was sent. If you set yours up again, remove it from the list and add it again.'
 
+const REFUSED = 'The Raspberry Pi did not accept the user name or password.'
+
 /** What to do about a failed connection, in plain words. */
 function explain(error: Error & { level?: string; code?: string }, host: string): Error {
-  if (error.level === 'client-authentication') return new Error('The Raspberry Pi did not accept the user name or password.')
+  if (error.level === 'client-authentication') return new Error(REFUSED)
   if (error.code === 'ENOTFOUND' || error.code === 'EAI_AGAIN') return new Error(`Nothing called ${host} was found. Check that the Pi is on and on the same network, or use its IP address.`)
   if (error.code === 'ECONNREFUSED') return new Error('The Raspberry Pi refused the connection. Turn on SSH on it: open raspi-config, then Interface Options.')
   if (error.code === 'EHOSTUNREACH' || error.code === 'ENETUNREACH') {
@@ -106,6 +110,36 @@ function connect(pi: { host: string; user: string; fingerprint?: string }, signI
   })
 }
 
+/** The keys that ssh in a terminal would use for this address, from the person's own SSH settings. */
+async function ownKeys({ host, user }: { host: string; user: string }): Promise<AnyAuthMethod[]> {
+  const { host: name, port } = addressOf(host)
+  // "-G" only prints the settings. It doesn't connect.
+  const text = await new Promise<string>((resolve) => {
+    execFile('ssh', ['-G', '-l', user, '-p', String(port), '--', name], { timeout: 5000, windowsHide: true }, (_error, out) => resolve(out ?? ''))
+  })
+  const settingsOf = (option: string): string[] => [...text.matchAll(new RegExp(`^${option} (.+)$`, 'gm'))]
+    .map(([, value]) => value!.trim().replace(/^~(?=[\\/])/, homedir()))
+  const usual = ['id_ed25519', 'id_ecdsa', 'id_rsa'].map((file) => join(homedir(), '.ssh', file))
+  const named = settingsOf('identityfile')
+  let locked = false
+  const methods: AnyAuthMethod[] = []
+  for (const file of named.length ? named : usual) {
+    const key = await readFile(file).catch(() => null)
+    if (!key) continue
+    const parsed = utils.parseKey(key)
+    if (!(parsed instanceof Error)) methods.push({ type: 'publickey', username: user, key })
+    else if (/encrypted/i.test(parsed.message)) locked = true
+  }
+  // Holds keys that are unlocked already, or kept by an app such as 1Password.
+  const [chosenAgent] = settingsOf('identityagent').filter((value) => value !== 'SSH_AUTH_SOCK')
+  const agent = chosenAgent === 'none' ? undefined : (chosenAgent ?? process.env.SSH_AUTH_SOCK)
+  if (agent) methods.push({ type: 'agent', username: user, agent })
+  if (!methods.length) {
+    throw new Error(locked ? "Your SSH key is locked with a passphrase. Run ssh-add in the Terminal first, or enter the Pi's password." : "No SSH key was found on this computer. Enter the Pi's password.")
+  }
+  return methods
+}
+
 const start = (client: Client, command: string): Promise<ClientChannel> =>
   new Promise((resolve, reject) => client.exec(command, (error, channel) => (error ? reject(error) : resolve(channel))))
 
@@ -128,11 +162,11 @@ export async function addPi(host: string, user: string, password: string): Promi
   const name = user.trim()
   addressOf(address)
   if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/.test(name)) throw new Error('Enter the user name you chose when you set up the Pi.')
-  const agent = process.env.SSH_AUTH_SOCK
-  if (!password && !agent) throw new Error("Enter the Pi's password.")
   const key = keys()
   const target = { host: address, user: name }
-  const { client, fingerprint } = await connect(target, password ? { password } : { agent })
+  const { client, fingerprint } = await connect(target, password ? { password } : { authHandler: await ownKeys(target) }).catch((error: Error) => {
+    throw !password && error.message === REFUSED ? new Error("The Raspberry Pi did not accept this computer's SSH key. Check the user name, or enter the password.") : error
+  })
   let model: string
   try {
     model = String((JSON.parse(await ask(client, SETUP, { key: key.public })) as { model: unknown }).model)

@@ -136,7 +136,7 @@ A new Raspberry Pi Pico has no serial port. It appears as a USB drive, which its
 
 A folder with an `.ino` file is an Arduino sketch. One without, but with a `.py` file, is a Python project, and it runs on a Raspberry Pi over SSH instead of a board.
 
-1. **Adding a Pi:** the app connects with the person's password and adds its own key, which it uses from then on. It also remembers the Pi's identity, and refuses to send anything if another computer answers at that address.
+1. **Adding a Pi:** the app connects with the person's password, or without one with the keys that `ssh` would use, and adds its own key, which it uses from then on. It also remembers the Pi's identity, and refuses to send anything if another computer answers at that address.
 2. **Running:** the project's files go to `~/embed/<project>` on the Pi, and `main.py` starts there. Files deleted from the project are deleted there too. Files that the program made are kept.
 3. **Stopping:** a small helper on the Pi starts the program and watches the connection. When the connection closes, because of Stop, a lost network or the app closing, it interrupts the program as Control+C would, so the program can switch its pins off. It ends the program after three seconds.
 
