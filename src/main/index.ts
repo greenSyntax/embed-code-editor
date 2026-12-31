@@ -12,7 +12,7 @@ import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from '
 import {
   importLibrary, installLibrary, librariesState, refreshLibraries, removeLibrary, searchLibraries
 } from './libraries'
-import { createFile, createSketch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
+import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
 
 const isMac = process.platform === 'darwin'
 
@@ -40,14 +40,14 @@ function createWindow(): void {
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset' as const,
-          trafficLightPosition: { x: 18, y: 20 },
+          trafficLightPosition: { x: 18, y: 16 },
           vibrancy: 'under-window' as const,
           visualEffectState: 'active' as const,
           backgroundColor: '#00000000'
         }
       : process.platform === 'win32'
         ? { backgroundMaterial: 'acrylic' as const }
-        : { backgroundColor: '#101010' }),
+        : { backgroundColor: '#141414' }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -121,6 +121,8 @@ function buildMenu(): void {
       label: 'View',
       submenu: [
         command('Search Files', 'CmdOrCtrl+K', 'search'),
+        command('Hide or Show List', 'CmdOrCtrl+B', 'toggle-pane'),
+        command('Move Console', 'CmdOrCtrl+Shift+J', 'move-console'),
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
@@ -171,6 +173,10 @@ function registerIpc(): void {
       defaultPath: join(app.getPath('documents'), 'MySketch')
     })
     return canceled || !filePath ? null : remember(await createSketch(filePath))
+  })
+  ipcMain.handle('sketch:branch', (event) => {
+    assertTrusted(event)
+    return sketchRoot ? gitBranch(sketchRoot) : null
   })
   ipcMain.handle('file:create', (event, path: unknown) => {
     assertTrusted(event)

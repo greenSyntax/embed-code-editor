@@ -119,6 +119,8 @@ export type MenuCommand =
   | 'close-tab'
   | 'search'
   | 'verify'
+  | 'move-console'
+  | 'toggle-pane'
   | 'request-close'
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
@@ -129,6 +131,8 @@ export interface EmbedApi {
   currentSketch(): Promise<Sketch | null>
   openSketch(): Promise<Sketch | null>
   newSketch(): Promise<Sketch | null>
+  /** The open sketch's Git branch, or null. */
+  gitBranch(): Promise<string | null>
   createFile(path: string): Promise<Sketch>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>

@@ -34,6 +34,15 @@ const replaceAll = async (text) => {
   await page.keyboard.press('Delete')
 }
 
+test('stops a build that is still starting', async () => {
+  const result = await page.evaluate(() => {
+    const build = window.embed.verify()
+    window.embed.stopBuild()
+    return build
+  })
+  assert.equal(result.status, 'stopped')
+})
+
 test('stops a build', async () => {
   await verify()
   await page.getByRole('button', { name: 'Stop' }).click()
@@ -57,6 +66,22 @@ test('saves, then lists errors that open the right file and line', async () => {
   await page.locator('.squiggly-error').first().waitFor()
   assert.match(await list.filter({ hasText: 'pinMod' }).innerText(), /suggested alternative: 'pinMode'[\s\S]*Blink\.ino:2/)
   if (process.env.SCREENSHOT_VERIFY) await page.screenshot({ path: process.env.SCREENSHOT_VERIFY })
+  // Moving the console keeps its contents, and problems still open their file.
+  const box = async (selector) => page.locator(selector).first().boundingBox()
+  await page.getByRole('button', { name: 'Move console to the right' }).click()
+  assert.ok((await box('.output')).x >= (await box('.code')).x + (await box('.code')).width - 1)
+  // At the smallest window size, the button stays on the same row as the tabs.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(860, 540))
+  await page.waitForFunction(() => window.innerWidth <= 860)
+  assert.ok(Math.abs((await box('.move')).y - (await box('.output-tabs button')).y) < 4)
+  if (process.env.SCREENSHOT_RIGHT) await page.screenshot({ path: process.env.SCREENSHOT_RIGHT })
+  await page.reload()
+  await page.getByRole('button', { name: 'Move console to the bottom' }).click()
+  assert.ok((await box('.output')).y >= (await box('.code')).y + (await box('.code')).height - 1)
+  await page.waitForFunction(() => !document.querySelector('.toolbar').innerText.includes('Loading'))
+  await verify()
+  await status('Build failed')
+  await page.getByRole('button', { name: 'Move console to the right' }).click()
   await list.filter({ hasText: 'util.cpp' }).click()
   await page.locator('.tab[data-active=true]', { hasText: 'util.cpp' }).waitFor()
   await page.locator('.active-line-number', { hasText: /^2$/ }).waitFor()

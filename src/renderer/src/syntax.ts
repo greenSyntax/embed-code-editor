@@ -8,6 +8,6 @@ export const syntax = {
   constant: '#f5b66b',
   type: '#6fd9d2',
   comment: '#8a8f98',
-  background: '#101010',
+  background: '#141414',
   lineNumber: '#7a7a7a'
 }

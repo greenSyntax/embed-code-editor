@@ -30,14 +30,17 @@ interface CompileReport {
 }
 
 let running: ChildProcess | null = null
+// True from the request until the compiler starts, so a stop in between isn't lost.
+let starting = false
 let stopped = false
 
-export const isBuilding = (): boolean => running !== null
+export const isBuilding = (): boolean => starting || running !== null
 
 /** Stops the build and the compilers it started. */
 export function stopBuild(): void {
-  if (!running?.pid) return
+  if (!isBuilding()) return
   stopped = true
+  if (!running?.pid) return
   if (process.platform === 'win32') spawn('taskkill', ['/pid', String(running.pid), '/T', '/F'])
   else {
     try {
@@ -76,12 +79,21 @@ function memory(report: CompileReport, name: string): MemoryUse | null {
 }
 
 export async function verifySketch(sketchRoot: string, board: Board): Promise<BuildResult> {
-  if (running) throw new Error('A build is already running.')
+  if (isBuilding()) throw new Error('A build is already running.')
   const { cli, env } = arduinoTools()
   if (!existsSync(cli)) throw new Error(MISSING_TOOLS)
 
-  const root = await realpath(sketchRoot)
-  if (running) throw new Error('A build is already running.')
+  const empty = { problems: [], flash: null, ram: null }
+  const stoppedResult: BuildResult = { status: 'stopped', output: 'Build stopped.', ...empty }
+  stopped = false
+  starting = true
+  let root: string
+  try {
+    root = await realpath(sketchRoot)
+  } finally {
+    starting = false
+  }
+  if (stopped) return stoppedResult
   const data = app.getPath('userData')
   const id = createHash('sha256').update(`${board.fqbn}\n${root}`).digest('hex').slice(0, 16)
   const args = [
@@ -91,7 +103,6 @@ export async function verifySketch(sketchRoot: string, board: Board): Promise<Bu
     '--build-path', join(data, 'builds', id),
     root
   ]
-  stopped = false
   const child = spawn(cli, args, {
     detached: process.platform !== 'win32',
     windowsHide: true,
@@ -113,8 +124,7 @@ export async function verifySketch(sketchRoot: string, board: Board): Promise<Bu
     running = null
   }
 
-  const empty = { problems: [], flash: null, ram: null }
-  if (stopped) return { status: 'stopped', output: 'Build stopped.', ...empty }
+  if (stopped) return stoppedResult
 
   let report: CompileReport
   try {

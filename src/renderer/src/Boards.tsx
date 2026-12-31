@@ -8,10 +8,11 @@ interface Props {
   query: string
   onChange: (state: BoardsState) => void
   onError: (error: unknown) => void
+  onSuccess: (text: string) => void
 }
 
-export function Boards({ state, query, onChange, onError }: Props): React.JSX.Element {
-  const { task, progress, run } = useTask(onChange, onError)
+export function Boards({ state, query, onChange, onError, onSuccess }: Props): React.JSX.Element {
+  const { task, progress, run } = useTask(onChange, onError, onSuccess)
   const [address, setAddress] = useState('')
   const needsRefresh = state?.needsRefresh
   useEffect(() => {
@@ -41,7 +42,7 @@ export function Boards({ state, query, onChange, onError }: Props): React.JSX.El
       <strong>{item.name}</strong>
       <small>{item.maintainer} · {item.latest}{item.downloadBytes ? ` · about ${sizeText(item.downloadBytes)}` : ''}</small>
       <button className="small" disabled={!!task} aria-label={`Install ${item.name}`}
-        onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), true)}>
+        onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), `${item.name} installed`, true)}>
         Install
       </button>
     </li>
@@ -60,12 +61,12 @@ export function Boards({ state, query, onChange, onError }: Props): React.JSX.El
             <summary>{item.name} <small>{item.installed}</small></summary>
             <div className="package-actions">
               {item.latest && item.latest !== item.installed && (
-                <button className="small" disabled={!!task} onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), true)}>
+                <button className="small" disabled={!!task} onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), `${item.name} installed`, true)}>
                   Update to {item.latest}
                 </button>
               )}
               <button className="small" disabled={!!task} aria-label={`Remove ${item.name}`}
-                onClick={() => void run(`Removing ${item.name}`, () => window.embed.removePackage(item.id))}>
+                onClick={() => void run(`Removing ${item.name}`, () => window.embed.removePackage(item.id), `${item.name} removed`)}>
                 Remove
               </button>
             </div>
@@ -88,14 +89,14 @@ export function Boards({ state, query, onChange, onError }: Props): React.JSX.El
       <h2>
         Custom packages
         <button className="icon" title="Update package lists" aria-label="Update package lists" disabled={!!task}
-          onClick={() => void run('Updating package lists', window.embed.refreshBoards)}>
+          onClick={() => void run('Updating package lists', window.embed.refreshBoards, 'Package lists updated')}>
           <RefreshCw size={14} />
         </button>
       </h2>
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (address.trim()) void run('Adding package list', () => window.embed.addBoardSource(address)).then((ok) => ok && setAddress(''))
+          if (address.trim()) void run('Adding package list', () => window.embed.addBoardSource(address), 'Package list added').then((ok) => ok && setAddress(''))
         }}
       >
         <input value={address} placeholder="https://…/package_…_index.json" aria-label="Board package address" onChange={(event) => setAddress(event.target.value)} />
