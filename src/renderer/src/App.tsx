@@ -11,6 +11,7 @@ import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices } from './Devices'
 import { Libraries } from './Libraries'
+import { Resizer } from './Resizer'
 import { StatusBar } from './StatusBar'
 import { Toasts, type Toast } from './Toasts'
 import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
@@ -520,6 +521,7 @@ export function App(): React.JSX.Element {
           )}
         </div>
         </div>
+        <Resizer side={consoleSide} />
         <section className="output" aria-label="Console">
           <div className="output-tabs">
             {OUTPUT_TABS.map((name) => (

@@ -34,8 +34,6 @@
   font: 13px/1.5 'Open Sans', sans-serif;
   color: var(--text);
 }
-/* Room for the window buttons on their own row. */
-:root[data-platform='darwin'] { --top: 92px; }
 :root[data-platform='linux'] { --pane: #191919; }
 
 * { box-sizing: border-box; }
@@ -61,7 +59,6 @@ ul { list-style: none; }
 .app[data-pane='hidden'] .rail { grid-area: 2 / 1; z-index: 1; }
 .app[data-pane='hidden'] main { grid-area: 1 / 1 / 3 / 3; border-left: 0; }
 .app[data-pane='hidden'] .toolbar { height: var(--bar); border-bottom: 1px solid var(--divider); }
-[data-platform='darwin'] .app[data-pane='hidden'] .toolbar { padding-left: 92px; }
 /* The strip covers the left edge of main, so both rows start after it. */
 .app[data-pane='hidden'] :is(.work, .status-bar) { margin-left: var(--strip-width); border-left: 1px solid var(--divider); }
 .app[data-pane='hidden'] .tabs { padding-top: 6px; height: 44px; }
@@ -71,7 +68,6 @@ ul { list-style: none; }
 .glass-top, .rail { background: var(--bg); }
 .sidebar { background: var(--pane); }
 .glass-top { grid-area: top; display: flex; align-items: center; gap: 9px; padding: 0 16px; border-bottom: 1px solid var(--divider); }
-[data-platform='darwin'] .glass-top { padding-top: 34px; }
 /* The icon file has empty space around its tile, so pull the edges in. */
 .glass-top img { width: 34px; height: 34px; margin: -3px; }
 .glass-top strong { margin-right: auto; font-size: 16px; font-weight: 600; }
@@ -129,8 +125,15 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .welcome button { height: 36px; padding: 0 16px; border-radius: 8px; background: var(--control); }
 .welcome .primary { background: var(--accent); }
 
-.output { display: flex; flex: none; flex-direction: column; height: 200px; border-top: 1px solid var(--divider); background: var(--panel); }
-.work[data-console='right'] .output { width: clamp(320px, 38%, 480px); height: auto; border-top: 0; border-left: 1px solid var(--divider); }
+/* A wide target centered on the console's edge. Only a thin line shows, on hover or while dragging. */
+.resizer { position: relative; z-index: 2; flex: none; height: 9px; margin: -4px 0 -5px; cursor: row-resize; touch-action: none; }
+.resizer::after { content: ''; position: absolute; inset: 4px 0 auto; height: 2px; background: var(--accent); opacity: 0; transition: opacity 120ms; }
+.resizer:is(:hover, :focus-visible, [data-dragging='true'])::after { opacity: 1; }
+.resizer:focus-visible { outline: 0; }
+.work[data-console='right'] .resizer { width: 9px; height: auto; margin: 0 -5px 0 -4px; cursor: col-resize; }
+.work[data-console='right'] .resizer::after { inset: 0 auto 0 4px; width: 2px; height: auto; }
+.output { display: flex; flex: none; flex-direction: column; height: clamp(120px, var(--console-size, 200px), max(120px, 100% - 140px)); border-top: 1px solid var(--divider); background: var(--panel); }
+.work[data-console='right'] .output { width: clamp(320px, var(--console-size, min(38%, 480px)), max(320px, 100% - 240px)); height: auto; border-top: 0; border-left: 1px solid var(--divider); }
 .work[data-console='right'] .problem { flex-wrap: wrap; row-gap: 2px; }
 .work[data-console='right'] .problem > span:not(.place) { flex: 1; min-width: 0; }
 .work[data-console='right'] .place { width: 100%; padding-left: 25px; }
@@ -208,3 +211,10 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .status-bar { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 16px; height: 26px; padding: 0 14px; border-top: 1px solid var(--divider); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .branch { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .branch span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Room for the Mac window buttons, which macOS hides in full screen. */
+:root[data-platform='darwin']:not([data-fullscreen='true']) {
+  --top: 92px;
+  .glass-top { padding-top: 34px; }
+  .app[data-pane='hidden'] .toolbar { padding-left: 92px; }
+}

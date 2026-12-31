@@ -3,6 +3,7 @@ import 'monaco-editor/features/register.all.js'
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
+import { followModel } from './language'
 import { syntax } from './syntax'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
@@ -92,8 +93,12 @@ const SOURCE = /\.(ino|pde|h|hh|hpp|c|cc|cpp|cxx)$/i
 
 export const isSource = (path: string): boolean => SOURCE.test(path)
 
-export const createModel = (path: string, text: string): editor.ITextModel =>
-  editor.createModel(text, isSource(path) ? 'arduino' : 'plaintext')
+export function createModel(path: string, text: string): editor.ITextModel {
+  if (!isSource(path)) return editor.createModel(text, 'plaintext')
+  const model = editor.createModel(text, 'arduino')
+  followModel(model, path)
+  return model
+}
 
 /** Adds #include lines at the top of a file, skipping headers it already includes. Can be undone. */
 export function addIncludes(model: editor.ITextModel, headers: string[]): void {
@@ -138,7 +143,9 @@ export const createEditor = (element: HTMLElement): editor.IStandaloneCodeEditor
     overviewRulerBorder: false,
     scrollBeyondLastLine: false,
     padding: { top: 14, bottom: 14 },
-    ariaLabel: 'Code editor'
+    ariaLabel: 'Code editor',
+    // Lets suggestions and hints reach past the edge of the code area.
+    fixedOverflowWidgets: true
   })
   // Monaco measures characters once, so measure again when the font is ready.
   void document.fonts.load("14px 'Fira Code'").then(() => editor.remeasureFonts())

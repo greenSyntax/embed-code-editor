@@ -9,6 +9,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 ## What works
 
 - **Editor:** create and open sketches, edit in tabs, search files, and Arduino/C++ syntax colors
+- **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch, jump to errors, and see flash and RAM use
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
@@ -20,7 +21,8 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - Serial Monitor with log filters
 - Board options, such as ESP32 flash size and partitions
 - Library examples and older library versions
-- Autocomplete, then a breakpoint debugger
+- Go to Definition and errors while typing
+- Breakpoint debugger
 - Installers for macOS, then Windows and Linux
 
 ## Run it
@@ -37,7 +39,7 @@ npm run setup
 npm run dev
 ```
 
-`npm run setup` downloads arduino-cli, checks it against a pinned checksum, and installs the Arduino AVR package (Uno, Nano, Mega). It uses about 420 MB, all inside the project folder. Other boards can be installed from the Boards screen.
+`npm run setup` downloads arduino-cli, [Arduino Language Server](https://github.com/arduino/arduino-language-server) (AGPL-3.0) and [clangd](https://github.com/clangd/clangd), checks them against pinned checksums, and installs the Arduino AVR package (Uno, Nano, Mega). It uses about 820 MB, all inside the project folder. Other boards can be installed from the Boards screen.
 
 On Apple Silicon Macs, the Arduino AVR compiler needs Rosetta:
 

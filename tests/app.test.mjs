@@ -95,6 +95,71 @@ test('shows file details and the Git branch', async () => {
   await page.locator('.tab', { hasText: 'sensor.h' }).getByRole('button').last().click()
 })
 
+test('resizes the console by dragging its edge, in both positions', async () => {
+  const handle = page.getByRole('separator', { name: 'Resize console' })
+  const size = async () => page.locator('.output').boundingBox()
+  const near = (actual, wanted) => assert.ok(Math.abs(actual - wanted) <= 3, `${actual} is not near ${wanted}`)
+  const drag = async (dx, dy) => {
+    const box = await handle.boundingBox()
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx / 2, y + dy / 2)
+    await page.mouse.move(x + dx, y + dy)
+    if (process.env.SCREENSHOT_DRAG && dx === -100) await page.screenshot({ path: process.env.SCREENSHOT_DRAG })
+    await page.mouse.up()
+  }
+  const usualHeight = (await size()).height
+  await drag(0, -80)
+  near((await size()).height, usualHeight + 80)
+
+  await page.getByRole('button', { name: 'Move console to the right' }).click()
+  const usualWidth = (await size()).width
+  await drag(-100, 0)
+  near((await size()).width, usualWidth + 100)
+  await page.reload()
+  await page.locator('.view-line').first().waitFor()
+  near((await size()).width, usualWidth + 100)
+
+  // Neither side can be squeezed away.
+  await drag(-2000, 0)
+  near((await page.locator('.code').boundingBox()).width, 240)
+  await drag(2000, 0)
+  near((await size()).width, 320)
+  await handle.press('ArrowLeft')
+  near((await size()).width, 344)
+  await handle.dblclick()
+  near((await size()).width, usualWidth)
+
+  // Each position keeps its own size.
+  await page.getByRole('button', { name: 'Move console to the bottom' }).click()
+  near((await size()).height, usualHeight + 80)
+  await handle.dblclick()
+  near((await size()).height, usualHeight)
+})
+
+test('uses the space of the window buttons in full screen', { skip: process.platform !== 'darwin' }, async () => {
+  const left = async () => (await page.locator('.toolbar .pill').first().boundingBox()).x
+  // Pretends to be in full screen, so the test doesn't take over the screen.
+  const mode = async (full) => {
+    await app.evaluate(({ BrowserWindow }, value) => {
+      const window = BrowserWindow.getAllWindows()[0]
+      window.isFullScreen = () => value
+      window.emit('resize')
+    }, full)
+    await page.waitForFunction((value) => document.documentElement.dataset.fullscreen === String(value), full)
+  }
+  await menu('toggle-pane')
+  await page.getByRole('button', { name: 'Show list' }).waitFor()
+  assert.equal(await left(), 92)
+  await mode(true)
+  assert.equal(await left(), 16)
+  await mode(false)
+  assert.equal(await left(), 92)
+  await menu('toggle-pane')
+  await page.getByRole('button', { name: 'Hide list' }).waitFor()
+})
+
 test('searches from the left pane, and from panels without a search box', async () => {
   assert.equal(await page.locator('.glass-top').innerText(), 'Embed')
   assert.ok(await page.locator('.glass-top img').evaluate((image) => image.naturalWidth > 0))

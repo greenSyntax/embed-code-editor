@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { GitBranch } from 'lucide-react'
+import { languageStatus, onLanguageStatus } from './language'
 import type { editor } from './monaco'
 
 interface Details {
@@ -24,6 +25,7 @@ function detailsOf(code: editor.IStandaloneCodeEditor): Details | null {
 export function StatusBar({ code, sketch }: { code: editor.IStandaloneCodeEditor | null; sketch: string | null }): React.JSX.Element {
   const [details, setDetails] = useState<Details | null>(null)
   const [branch, setBranch] = useState<string | null>(null)
+  const language = useSyncExternalStore(onLanguageStatus, languageStatus)
 
   useEffect(() => {
     if (!code) return
@@ -53,6 +55,8 @@ export function StatusBar({ code, sketch }: { code: editor.IStandaloneCodeEditor
 
   return (
     <footer className="status-bar" aria-label="File details">
+      {language.status === 'starting' && <span>Starting suggestions…</span>}
+      {language.reason && <span title={language.reason}>Suggestions off</span>}
       {details && (
         <>
           <span title="Line endings">{details.eol}</span>

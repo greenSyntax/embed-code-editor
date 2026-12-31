@@ -53,7 +53,10 @@ const customSources = (): string[] => settings().boardSources ?? []
 const indexName = (url: string): string => new URL(url).pathname.split('/').pop() ?? ''
 
 /** Tells arduino-cli about every board package list, built in and custom. */
-export const sourceArgs = (sources = [...BUILT_IN_SOURCES, ...customSources()]): string[] => [
+/** Addresses of every package list in use. */
+export const boardSources = (): string[] => [...BUILT_IN_SOURCES, ...customSources()]
+
+export const sourceArgs = (sources = boardSources()): string[] => [
   '--additional-urls',
   sources.join(',')
 ]

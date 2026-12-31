@@ -21,7 +21,7 @@ void loop() {
 }
 `
 
-function isInside(root: string, target: string): boolean {
+export function isInside(root: string, target: string): boolean {
   const path = relative(root, target)
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }

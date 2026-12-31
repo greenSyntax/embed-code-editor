@@ -25,4 +25,16 @@ export function arduinoTools(): { cli: string; env: NodeJS.ProcessEnv } {
   }
 }
 
+/** The language server and the C++ analyzer it uses. scripts/setup-tools.mjs downloads them. */
+export function languageTools(): { server: string; clangd: string } {
+  const exe = process.platform === 'win32' ? '.exe' : ''
+  const target = `${process.platform}-${process.arch}`
+  const folder = (tool: string): string =>
+    app.isPackaged ? join(process.resourcesPath, tool) : join(app.getAppPath(), 'vendor', tool, target)
+  return {
+    server: join(folder('arduino-language-server'), `arduino-language-server${exe}`),
+    clangd: join(folder('clangd'), 'clangd_23.1.0', 'bin', `clangd${exe}`)
+  }
+}
+
 export const MISSING_TOOLS = 'The build tools are missing. Run "npm run setup" in the project folder.'

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DeviceState, EmbedApi, MenuCommand, ToolProgress } from '../shared/api'
+import type { DeviceState, EmbedApi, LanguageState, MenuCommand, ToolProgress } from '../shared/api'
 
 const api: EmbedApi = {
   platform: process.platform,
@@ -35,6 +35,17 @@ const api: EmbedApi = {
     ipcRenderer.on('devices', handler)
     return () => ipcRenderer.removeListener('devices', handler)
   },
+  languageState: () => ipcRenderer.invoke('language:state'),
+  onLanguageState: (listener) => {
+    const handler = (_event: unknown, state: LanguageState): void => listener(state)
+    ipcRenderer.on('language:state', handler)
+    return () => ipcRenderer.removeListener('language:state', handler)
+  },
+  openInLanguage: (path, text) => ipcRenderer.send('language:open', path, text),
+  changeInLanguage: (path, edits) => ipcRenderer.send('language:change', path, edits),
+  closeInLanguage: (path) => ipcRenderer.send('language:close', path),
+  askLanguage: (question, path, line, character, trigger) =>
+    ipcRenderer.invoke('language:ask', question, path, line, character, trigger),
   verify: () => ipcRenderer.invoke('build:verify'),
   stopBuild: () => ipcRenderer.send('build:stop'),
   setUnsaved: (value) => ipcRenderer.send('unsaved:set', value),
@@ -48,3 +59,8 @@ const api: EmbedApi = {
 }
 
 contextBridge.exposeInMainWorld('embed', api)
+
+// Only the styles need this, so it goes straight onto the page.
+ipcRenderer.on('full-screen', (_event, value: boolean) => {
+  document.documentElement.dataset.fullscreen = String(value)
+})
