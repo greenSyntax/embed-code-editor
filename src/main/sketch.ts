@@ -111,10 +111,46 @@ export async function createSketch(folder: string): Promise<Sketch> {
   return loadSketch(folder)
 }
 
-export async function createFile(root: string, path: string): Promise<Sketch> {
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(path) || !SOURCE_EXTENSIONS.has(extname(path).toLowerCase())) {
+function assertFileName(name: string): void {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || !SOURCE_EXTENSIONS.has(extname(name).toLowerCase())) {
     throw new Error('Use a name like sensor.cpp or sensor.h, with no spaces.')
   }
+}
+
+/** True for the sketch's main file, and for its only .ino file. Without those it isn't a sketch. */
+const isNeeded = (root: string, path: string, files: string[]): boolean =>
+  path === `${basename(root)}.ino` || (path.endsWith('.ino') && files.filter((file) => file.endsWith('.ino')).length === 1)
+
+/** Accepts only files from the list, which leaves out links to places outside the sketch. */
+async function listedFile(root: string, path: string): Promise<{ file: string; needed: boolean }> {
+  const files = await listFiles(root)
+  if (!files.includes(path)) throw new Error(`"${path}" is no longer in the sketch.`)
+  return { file: await resolveInside(root, path), needed: isNeeded(root, path, files) }
+}
+
+export const canDelete = async (root: string, path: string): Promise<boolean> => !(await listedFile(root, path)).needed
+
+/** Renames a file inside its folder. */
+export async function renameFile(root: string, path: string, name: string): Promise<Sketch> {
+  assertFileName(name)
+  const { file, needed } = await listedFile(root, path)
+  if (needed && (path === `${basename(root)}.ino` || !name.endsWith('.ino'))) {
+    throw new Error('The sketch needs this file. Rename the sketch instead.')
+  }
+  await renameSafely(file, join(dirname(file), name))
+  return loadSketch(root)
+}
+
+/** Moves a file to the Trash. */
+export async function deleteFile(root: string, path: string, trash: (file: string) => Promise<void>): Promise<Sketch> {
+  const { file, needed } = await listedFile(root, path)
+  if (needed) throw new Error("The sketch needs this file, so it can't be deleted.")
+  await trash(file)
+  return loadSketch(root)
+}
+
+export async function createFile(root: string, path: string): Promise<Sketch> {
+  assertFileName(path)
   await writeFile(await resolveInside(root, path), '', { flag: 'wx' }).catch(
     (error: NodeJS.ErrnoException) => {
       throw error.code === 'EEXIST' ? new Error(`"${path}" already exists.`) : error

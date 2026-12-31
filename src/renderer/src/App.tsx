@@ -52,6 +52,8 @@ function statusText({ status, upload, flushed }: BuildResult): string {
   return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
 }
 
+const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
 const isUnsaved = (tab: Tab): boolean => tab.model.getAlternativeVersionId() !== tab.savedVersion
 
 /** Electron prefixes errors from the main process; show only the part meant for people. */
@@ -70,6 +72,9 @@ export function App(): React.JSX.Element {
   const [output, setOutput] = useState<(typeof OUTPUT_TABS)[number]>('Output')
   const [query, setQuery] = useState('')
   const [newFile, setNewFile] = useState<string | null>(null)
+  /** The file being renamed, and the name typed so far. */
+  const [renaming, setRenaming] = useState<{ path: string; name: string } | null>(null)
+  const [menuFile, setMenuFile] = useState<string | null>(null)
   /** The name being typed for the sketch, or null when it isn't being renamed. */
   const [newName, setNewName] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(true)
@@ -241,6 +246,7 @@ export function App(): React.JSX.Element {
       setQuery('')
       setNewFile(null)
       setNewName(null)
+      setRenaming(null)
       if (next.files[0]) await open(next.files[0])
     },
     [open, refresh, show, showResult]
@@ -440,30 +446,78 @@ export function App(): React.JSX.Element {
     })
   }
 
-  const renameSketch = (): void => {
-    const name = newName?.trim()
-    if (!sketch || !name || name === sketch.name) return setNewName(null)
+  /** Shows the sketch after its files changed. */
+  const showFiles = (next: Sketch): void => {
+    // The last build may name files that have moved.
+    showResult(null)
+    refresh()
+    setSketch(next)
+  }
+  /** Keeps a renamed file open, with its unsaved text. */
+  const moveTab = (before: string, after: string): void => {
+    tabs.current = new Map([...tabs.current.values()].map((tab) => {
+      if (tab.path === before) {
+        tab.path = after
+        renameModel(tab.model, after)
+      }
+      return [tab.path, tab]
+    }))
+    if (current.current === before) {
+      current.current = after
+      setActive(after)
+    }
+  }
+  const renameSketch = (text: string | null): void => {
+    const name = text?.trim()
+    if (!sketch || !name || name === sketch.name) {
+      setNewName(null)
+      return setRenaming(null)
+    }
     void run(async () => {
       const next = await window.embed.renameSketch(name)
-      // Open files stay open, with their unsaved text. Only the main file has a new name.
-      const [before, after] = [`${sketch.name}.ino`, `${next.name}.ino`]
-      tabs.current = new Map([...tabs.current.values()].map((tab) => {
-        if (tab.path === before) {
-          tab.path = after
-          renameModel(tab.model, after)
-        }
-        return [tab.path, tab]
-      }))
-      if (current.current === before) {
-        current.current = after
-        setActive(after)
-      }
-      // The last build names files that have moved.
-      showResult(null)
-      refresh()
-      setSketch(next)
+      moveTab(`${sketch.name}.ino`, `${next.name}.ino`)
+      showFiles(next)
       setNewName(null)
+      setRenaming(null)
       showSuccess(`Renamed to ${next.name}`)
+    })
+  }
+  const renameFile = (): void => {
+    if (!renaming || !sketch) return
+    const { path } = renaming
+    const name = renaming.name.trim()
+    if (!name || name === fileName(path)) return setRenaming(null)
+    // The main file always has the sketch's name, so they change together.
+    if (path === `${sketch.name}.ino`) return renameSketch(name.replace(/\.ino$/i, ''))
+    void run(async () => {
+      const after = path.slice(0, -fileName(path).length) + name
+      // Code and plain text are edited differently, so that change opens the file again.
+      const reopen = tabs.current.has(path) && isSource(path) !== isSource(after)
+      if (reopen) await save(path)
+      const next = await window.embed.renameFile(path, name)
+      if (reopen) {
+        const wasActive = current.current === path
+        drop(path)
+        if (wasActive) await open(after)
+      } else moveTab(path, after)
+      showFiles(next)
+      setRenaming(null)
+      showSuccess(`Renamed to ${name}`)
+    })
+  }
+  const openFileMenu = async (path: string): Promise<void> => {
+    setMenuFile(path)
+    const action = await window.embed.fileMenu(path).catch(showError)
+    setMenuFile(null)
+    if (action === 'rename') setRenaming({ path, name: fileName(path) })
+    if (action !== 'delete') return
+    void run(async () => {
+      // The Trash gets the latest text, so nothing is lost.
+      if (tabs.current.has(path)) await save(path)
+      const next = await window.embed.deleteFile(path)
+      if (tabs.current.has(path)) drop(path)
+      showFiles(next)
+      showSuccess(`Moved ${fileName(path)} to the Trash`)
     })
   }
 
@@ -508,7 +562,7 @@ export function App(): React.JSX.Element {
             onChange={(event) => setNewName(event.target.value)}
             onBlur={() => { if (newName.trim() === sketch.name || !newName.trim()) setNewName(null) }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') renameSketch()
+              if (event.key === 'Enter') renameSketch(newName)
               if (event.key === 'Escape') setNewName(null)
             }}
           />
@@ -586,10 +640,34 @@ export function App(): React.JSX.Element {
                 )}
                 {matches.map((path) => (
                   <li key={path}>
-                    <button className="file" aria-current={path === active} title={path} onClick={() => void run(() => open(path))}>
-                      <File size={15} strokeWidth={1.7} aria-hidden />
-                      <span>{path}</span>
-                    </button>
+                    {renaming?.path === path ? (
+                      <input
+                        className="new-file"
+                        autoFocus
+                        value={renaming.name}
+                        aria-label="File name"
+                        // Selects the name without its ending, as Finder does.
+                        onFocus={({ target }) => target.setSelectionRange(0, target.value.lastIndexOf('.'))}
+                        onChange={(event) => setRenaming({ path, name: event.target.value })}
+                        onBlur={() => { if (!renaming.name.trim() || renaming.name === fileName(path)) setRenaming(null) }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') renameFile()
+                          if (event.key === 'Escape') setRenaming(null)
+                        }}
+                      />
+                    ) : (
+                      <button
+                        className="file"
+                        aria-current={path === active}
+                        data-menu={path === menuFile}
+                        title={path}
+                        onClick={() => void run(() => open(path))}
+                        onContextMenu={(event) => { event.preventDefault(); void openFileMenu(path) }}
+                      >
+                        <File size={15} strokeWidth={1.7} aria-hidden />
+                        <span>{path}</span>
+                      </button>
+                    )}
                   </li>
                 ))}
                 {matches.length === 0 && <li className="empty">No files match.</li>}

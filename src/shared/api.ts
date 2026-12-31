@@ -172,6 +172,7 @@ export type MenuCommand =
   | 'toggle-pane'
   | 'request-close'
 
+export type FileAction = 'rename' | 'delete'
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
 
 export interface EmbedApi {
@@ -185,6 +186,11 @@ export interface EmbedApi {
   /** The open sketch's Git branch, or null. */
   gitBranch(): Promise<string | null>
   createFile(path: string): Promise<Sketch>
+  /** Shows the right-click menu for a file and gives the choice, or null. */
+  fileMenu(path: string): Promise<FileAction | null>
+  renameFile(path: string, name: string): Promise<Sketch>
+  /** Moves a file to the Trash. */
+  deleteFile(path: string): Promise<Sketch>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
   boards(): Promise<BoardsState>

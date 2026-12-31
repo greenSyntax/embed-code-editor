@@ -35,7 +35,7 @@ flowchart TD
 | File | Responsibility |
 |---|---|
 | `index.ts` | The window, the menu, app start and exit, and every request from the interface |
-| `sketch.ts` | Opening, creating, renaming, reading and saving sketch files, and reading the Git branch |
+| `sketch.ts` | Opening, creating, renaming, deleting, reading and saving sketch files, and reading the Git branch |
 | `build.ts` | Verify and Upload: runs one at a time, and turns the result into problems, memory use and advice |
 | `processes.ts` | Stops a program and everything it started |
 | `cli.ts` | Runs arduino-cli, reports progress, and allows only one board or library change at a time |

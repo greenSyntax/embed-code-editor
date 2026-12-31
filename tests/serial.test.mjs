@@ -113,7 +113,8 @@ test('searches without hiding lines', { skip }, async () => {
   if (process.env.SCREENSHOT_SERIAL_RIGHT) await page.screenshot({ path: process.env.SCREENSHOT_SERIAL_RIGHT, animations: 'disabled' })
   // With enough room, everything is on one row, even while searching.
   const rowsAt = (width) => page.locator('.output').evaluate(async (output, width) => {
-    output.style.setProperty('--console-size', `${width}px`)
+    // Set directly, because the app limits the size on small screens, such as GitHub's.
+    output.style.width = `${width}px`
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
     const items = [...output.querySelector('.serial-bar').children].filter((item) => item.offsetWidth)
     const fits = items.every((item) => item.getBoundingClientRect().right <= output.getBoundingClientRect().right)
@@ -124,7 +125,7 @@ test('searches without hiding lines', { skip }, async () => {
   assert.ok(await page.getByLabel('Search the log').evaluate((input) => input.scrollWidth <= input.clientWidth), 'the search text is not cut off')
   assert.deepEqual(await rowsAt(700), { width: 700, rows: 1, fits: true })
   assert.deepEqual(await rowsAt(320), { width: 320, rows: 2, fits: true })
-  await page.locator('.output').evaluate((output) => output.style.removeProperty('--console-size'))
+  await page.locator('.output').evaluate((output) => output.style.removeProperty('width'))
   await button('Move console to the bottom').click()
   await page.getByLabel('Filter lines by how they start').fill('')
   await search.fill('')

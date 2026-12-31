@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
-import type { Board, BoardsState, BuildResult, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
+import type { Board, BoardsState, BuildResult, FileAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardsState, chooseBoard, currentBoard, installPackage, refreshBoards,
   removePackage, removeSource
@@ -20,7 +20,7 @@ import {
 import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
-import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, renameSketch, writeSketchFile } from './sketch'
+import { canDelete, createFile, createSketch, deleteFile, gitBranch, loadSketch, readSketchFile, renameFile, renameSketch, writeSketchFile } from './sketch'
 
 const isMac = process.platform === 'darwin'
 
@@ -219,18 +219,42 @@ function registerIpc(): void {
     })
     return canceled || !filePath ? null : remember(await createSketch(filePath))
   })
-  ipcMain.handle('sketch:rename', async (event, name: unknown) => {
-    assertTrusted(event)
+  /** Runs a change to the sketch's files. They can't be moved on Windows while the language server has them open. */
+  const changeFiles = async (change: (root: string) => Promise<Sketch>): Promise<Sketch> => {
     if (isBuilding()) throw new Error('Wait for the build to finish, or stop it first.')
     const root = openRoot()
-    // Its files can't be renamed on Windows while the language server has them open.
     stopLanguage()
     try {
-      return remember(await renameSketch(root, String(name)))
+      return remember(await change(root))
     } catch (error) {
       restartLanguage()
       throw error
     }
+  }
+  ipcMain.handle('sketch:rename', (event, name: unknown) => {
+    assertTrusted(event)
+    return changeFiles((root) => renameSketch(root, String(name)))
+  })
+  ipcMain.handle('file:rename', (event, path: unknown, name: unknown) => {
+    assertTrusted(event)
+    return changeFiles((root) => renameFile(root, String(path), String(name)))
+  })
+  ipcMain.handle('file:delete', (event, path: unknown) => {
+    assertTrusted(event)
+    return changeFiles((root) => deleteFile(root, String(path), (file) => shell.trashItem(file)))
+  })
+  ipcMain.handle('file:menu', async (event, path: unknown): Promise<FileAction | null> => {
+    const target = assertTrusted(event)
+    const enabled = await canDelete(openRoot(), String(path))
+    return new Promise((resolve) => {
+      const menu = Menu.buildFromTemplate([
+        { label: 'Rename…', click: () => resolve('rename') },
+        { type: 'separator' },
+        { label: 'Delete', enabled, toolTip: enabled ? '' : 'The sketch needs this file.', click: () => resolve('delete') }
+      ])
+      // Closing can be reported just before the click.
+      menu.popup({ window: target, callback: () => setTimeout(() => resolve(null), 300) })
+    })
   })
   ipcMain.handle('sketch:branch', (event) => {
     assertTrusted(event)
