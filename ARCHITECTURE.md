@@ -62,7 +62,7 @@ flowchart TD
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
 | `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The console's draggable edge, the bottom bar and the messages |
 | `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
-| `language.ts` | Connects the language server to the editor: suggestions, hints and hover |
+| `language.ts` | Connects the language server to the editor: suggestions, hints, hover and errors while typing |
 | `syntax.ts` | Syntax colors |
 | `styles.css` | All other styling. Shared colors are variables at the top |
 
@@ -112,6 +112,9 @@ arduino-cli runs in the background and reports each port as it appears or disapp
 1. One language server runs for the open sketch and the chosen board.
 2. When a file is opened, the server gets its saved text, followed by any unsaved changes. After that, each edit is sent as you type.
 3. The editor asks for suggestions, hints and hover details, and the main process passes the questions on.
+4. The server sends the errors it finds after each change. They are shown after half a second without typing, and disappear as soon as they are fixed.
+
+The compiler's errors replace these after Verify or Run, until the file is edited again. Compilers report a missing semicolon at the next word, so `src/shared/semicolon.ts` moves it to the line that needs it.
 
 The server reads boards, libraries and the list of files only when it starts. The app therefore restarts it when any of those change. It also restarts after a crash. After three crashes within a minute it stays off, and the status bar says why.
 
@@ -159,7 +162,7 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 
 ## Not built yet
 
-- Go to Definition, and errors while typing
+- Go to Definition
 - Breakpoint debugger
 - Settings screen and board options
 - Installers

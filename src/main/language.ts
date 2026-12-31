@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { basename, join, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app } from 'electron'
-import type { Board, LanguageEdit, LanguageQuestion, LanguageState } from '../shared/api'
+import type { Board, LanguageEdit, LanguageQuestion, LanguageState, Problem } from '../shared/api'
 import { boardSources } from './boards'
 import { isInside } from './sketch'
 import { arduinoTools, languageTools } from './tools'
@@ -29,6 +29,10 @@ const CAPABILITIES = {
   }
 }
 
+interface Diagnostics {
+  uri: string
+  diagnostics: { range: { start: { line: number; character: number } }; severity?: number; source?: string; message: string }[]
+}
 interface Message {
   id?: number | string
   method?: string
@@ -39,6 +43,7 @@ interface Message {
 
 let session: Session | null = null
 let report: (state: LanguageState) => void = () => {}
+let reportProblems: (path: string, problems: Problem[]) => void = () => {}
 let state: LanguageState = { status: 'off', reason: null }
 let crashes: number[] = []
 // Changes with every start and stop, so a slow start can tell it is out of date.
@@ -48,6 +53,10 @@ export const languageState = (): LanguageState => state
 
 export function onLanguageState(listener: (state: LanguageState) => void): void {
   report = listener
+}
+
+export function onLanguageProblems(listener: (path: string, problems: Problem[]) => void): void {
+  reportProblems = listener
 }
 
 function setState(next: LanguageState): void {
@@ -221,9 +230,33 @@ class Session {
     if (message.method) {
       // The server only asks permission to show progress. It waits for a reply.
       if (message.id !== undefined) this.send({ id: message.id, result: null })
+      else if (message.method === 'textDocument/publishDiagnostics' && !this.stopping) this.findProblems(message.params as Diagnostics)
     } else if (typeof message.id === 'number') {
       this.waiting.get(message.id)?.(message.error ? null : message.result)
     }
+  }
+
+  private findProblems({ uri, diagnostics }: Diagnostics): void {
+    const file = fileURLToPath(uri)
+    if (!isInside(this.root, file)) return
+    const path = relative(this.root, file).split(sep).join('/')
+    // A file that was just closed has nothing to show.
+    if (!this.versions.has(path)) return
+    // The compiler itself is "clang". Other sources give style tips, such as unused #include lines.
+    reportProblems(path, diagnostics.filter(({ severity = 1, source }) => source === 'clang' && severity <= 2).map(({ range, severity, message }) => {
+      const text = message.split('\n', 1)[0]!.replace(/ \(fix(es)? available\)$/, '')
+      const header = /^'(.+\.h(?:pp)?)' file not found$/.exec(text)?.[1]
+      return {
+        path,
+        file: basename(path),
+        line: range.start.line + 1,
+        column: range.start.character + 1,
+        severity: severity === 2 ? 'warning' : 'error',
+        message: text,
+        hint: header ? `The library that provides ${header} isn't installed.` : null,
+        missingHeader: header ?? null
+      }
+    }))
   }
 
   /** Without a readable header there is no way to find the next message. */

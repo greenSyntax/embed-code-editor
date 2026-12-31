@@ -1,7 +1,8 @@
 // Must come first. Registering a language starts Monaco, and features added after that don't work.
 import 'monaco-editor/features/register.all.js'
 import { editor, languages, type IRange } from 'monaco-editor/editor.js'
-import type { LanguageState } from '../../shared/api'
+import type { LanguageState, Problem } from '../../shared/api'
+import { placeSemicolon } from '../../shared/semicolon'
 
 // Connects the editor to the language server that runs in the main process.
 // Lines and columns start at 0 there and at 1 here.
@@ -47,6 +48,13 @@ const models = new Map<editor.ITextModel, string>()
 const listeners = new Set<(state: LanguageState) => void>()
 let state: LanguageState = { status: 'off', reason: null }
 
+// Errors found while typing, by file.
+const live = new Map<string, Problem[]>()
+const liveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const liveListeners = new Set<(problems: Problem[]) => void>()
+/** Half-typed code is always wrong, so errors wait for a short pause. */
+const PAUSE = 500
+
 const toRange = ({ start, end }: ServerRange): IRange => ({
   startLineNumber: start.line + 1,
   startColumn: start.character + 1,
@@ -60,10 +68,40 @@ const announce = (model: editor.ITextModel, path: string): void => window.embed.
 
 function setState(next: LanguageState): void {
   state = next
+  if (next.status === 'off') for (const path of [...live.keys()]) setLive(path, [])
   // A new server knows nothing yet, so it needs every open file.
   if (next.status === 'ready') for (const [model, path] of models) announce(model, path)
   listeners.forEach((listener) => listener(next))
 }
+
+function setLive(path: string, problems: Problem[]): void {
+  clearTimeout(liveTimers.get(path))
+  liveTimers.delete(path)
+  if (!problems.length && !live.has(path)) return
+  if (problems.length) live.set(path, problems)
+  else live.delete(path)
+  const all = [...live.values()].flat()
+  liveListeners.forEach((listener) => listener(all))
+}
+/** Tells when the errors found while typing change. */
+export function onLiveProblems(listener: (problems: Problem[]) => void): () => void {
+  liveListeners.add(listener)
+  return () => liveListeners.delete(listener)
+}
+
+const typedAt = new Map<string, number>()
+window.embed.onLanguageProblems((path, problems) => {
+  // Fixed errors go away at once.
+  if (!problems.length) return setLive(path, [])
+  const show = (): void => {
+    const wait = (typedAt.get(path) ?? 0) + PAUSE - Date.now()
+    if (wait > 0) return void liveTimers.set(path, setTimeout(show, wait))
+    const model = [...models].find(([, name]) => name === path)?.[0]
+    if (model) setLive(path, problems.map((problem) => placeSemicolon(problem, model.getValue())))
+  }
+  clearTimeout(liveTimers.get(path))
+  show()
+})
 window.embed.onLanguageState(setState)
 void window.embed.languageState().then((next) => {
   if (state.status === 'off') setState(next)
@@ -81,6 +119,7 @@ export function followModel(model: editor.ITextModel, path: string): void {
   if (state.status === 'ready') announce(model, path)
   model.onDidChangeContent(({ changes }) => {
     if (!changes.length) return
+    typedAt.set(models.get(model)!, Date.now())
     // Every range refers to the text before the change, so apply the last one first.
     const edits = [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset).map(({ range, text }) => ({
       range: {
@@ -93,6 +132,7 @@ export function followModel(model: editor.ITextModel, path: string): void {
   })
   model.onWillDispose(() => {
     window.embed.closeInLanguage(models.get(model)!)
+    setLive(models.get(model)!, [])
     models.delete(model)
   })
 }

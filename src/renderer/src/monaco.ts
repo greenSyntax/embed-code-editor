@@ -122,9 +122,9 @@ export const markProblems = (model: editor.ITextModel, problems: Problem[]): voi
         severity: problem.severity === 'error' ? MarkerSeverity.Error : MarkerSeverity.Warning,
         message: problem.hint ? `${problem.message}\n${problem.hint}` : problem.message,
         startLineNumber: position.lineNumber,
-        startColumn: word?.startColumn ?? position.column,
+        startColumn: problem.endColumn ? position.column : (word?.startColumn ?? position.column),
         endLineNumber: position.lineNumber,
-        endColumn: word?.endColumn ?? position.column + 1
+        endColumn: problem.endColumn ?? word?.endColumn ?? position.column + 1
       }
     })
   )

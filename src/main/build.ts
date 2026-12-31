@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { app } from 'electron'
 import type { Board, BuildResult, MemoryUse, Problem, UploadResult } from '../shared/api'
+import { placeSemicolon } from '../shared/semicolon'
 import { sourceArgs } from './boards'
 import { stopTree } from './processes'
 import { arduinoTools, MISSING_TOOLS } from './tools'
@@ -74,6 +75,14 @@ function toProblem(root: string, item: Diagnostic): Problem {
       ? `The library that provides ${header} isn't installed.`
       : firstLine(item.notes?.[0]?.message) || null
   }
+}
+
+async function findProblems(root: string, items: Diagnostic[]): Promise<Problem[]> {
+  return Promise.all(items.map(async (item) => {
+    const problem = toProblem(root, item)
+    if (!problem.path) return problem
+    return placeSemicolon(problem, await readFile(join(root, problem.path), 'utf8').catch(() => ''))
+  }))
 }
 
 function memory(report: CompileReport, name: string): MemoryUse | null {
@@ -147,7 +156,7 @@ async function compile(root: string, board: Board): Promise<BuildResult> {
     output: /bad CPU type/i.test(log)
       ? `This board's compiler needs Rosetta. Install it with: softwareupdate --install-rosetta\n\n${log}`
       : log,
-    problems: (report.builder_result?.diagnostics ?? []).map((item) => toProblem(root, item)),
+    problems: await findProblems(root, report.builder_result?.diagnostics ?? []),
     flash: memory(report, 'text'),
     ram: memory(report, 'data'),
     upload: null

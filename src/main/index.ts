@@ -11,7 +11,7 @@ import { isBuilding, stopBuild, uploadSketch, verifySketch } from './build'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
-  askLanguage, changeInLanguage, cleanLanguage, closeInLanguage, languageState, onLanguageState, openInLanguage,
+  askLanguage, changeInLanguage, cleanLanguage, closeInLanguage, languageState, onLanguageProblems, onLanguageState, openInLanguage,
   startLanguage, stopLanguage
 } from './language'
 import {
@@ -93,6 +93,9 @@ function createWindow(): void {
   )
   onLanguageState((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('language:state', state)
+  })
+  onLanguageProblems((path, problems) => {
+    if (window && !window.isDestroyed()) window.webContents.send('language:problems', path, problems)
   })
   window.on('close', (event) => {
     closeMeansQuit = quitting

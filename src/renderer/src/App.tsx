@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -12,7 +12,7 @@ import { Boards } from './Boards'
 import { Devices, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
-import { renameModel } from './language'
+import { languageStatus, onLiveProblems, renameModel } from './language'
 import { SerialMonitor } from './SerialMonitor'
 import { StatusBar } from './StatusBar'
 import { Toasts, type Toast } from './Toasts'
@@ -108,7 +108,6 @@ export function App(): React.JSX.Element {
   const tabs = useRef(new Map<string, Tab>())
   const current = useRef<string | null>(null)
   const busy = useRef(false)
-  const problems = useRef<Problem[]>([])
   // Changes with every build or sketch switch, so a late result can be ignored.
   const buildId = useRef(0)
   const buildActive = useRef(false)
@@ -130,13 +129,26 @@ export function App(): React.JSX.Element {
   const togglePane = useCallback(() => setPaneHidden((hidden) => !hidden), [])
   useEffect(() => localStorage.setItem('pane-hidden', paneHidden ? 'yes' : 'no'), [paneHidden])
 
-  const showResult = useCallback((next: BuildResult | null) => {
-    problems.current = next?.problems ?? []
-    for (const tab of tabs.current.values()) {
-      markProblems(tab.model, problems.current.filter((problem) => problem.path === tab.path))
-    }
-    setResult(next)
+  const showResult = setResult
+  const [live, setLive] = useState<Problem[]>([])
+  useEffect(() => onLiveProblems(setLive), [])
+  // The compiler's word counts until a file is edited. After that, what is found while typing does.
+  const problems = useMemo(() => {
+    const built = result?.problems ?? []
+    const files = new Set(built.map((problem) => problem.path))
+    return [...built, ...live.filter((problem) => !files.has(problem.path))]
+  }, [live, result])
+  const forgetBuilt = useCallback((path: string) => {
+    if (languageStatus().status !== 'ready') return
+    setResult((last) => last?.problems.some((problem) => problem.path === path)
+      ? { ...last, problems: last.problems.filter((problem) => problem.path !== path) }
+      : last)
   }, [])
+  // Not after every key: marks move along with the text by themselves.
+  const openFiles = paths.join('\n')
+  useEffect(() => {
+    for (const tab of tabs.current.values()) markProblems(tab.model, problems.filter((problem) => problem.path === tab.path))
+  }, [openFiles, problems])
 
   const show = useCallback((path: string | null) => {
     const instance = code.current
@@ -160,9 +172,12 @@ export function App(): React.JSX.Element {
         // A second click may have opened it while the file was loading.
         if (!tabs.current.has(path)) {
           const model = createModel(path, text)
-          tabs.current.set(path, { path, model, savedVersion: model.getAlternativeVersionId(), view: null })
-          markProblems(model, problems.current.filter((problem) => problem.path === path))
-          model.onDidChangeContent(refresh)
+          const tab: Tab = { path, model, savedVersion: model.getAlternativeVersionId(), view: null }
+          tabs.current.set(path, tab)
+          model.onDidChangeContent(() => {
+            forgetBuilt(tab.path)
+            refresh()
+          })
           refresh()
         }
       }
@@ -321,7 +336,7 @@ export function App(): React.JSX.Element {
   const copyConsole = (): void => {
     const text = {
       Output: () => [memoryLine, buildText].filter(Boolean).join('\n'),
-      Problems: () => (result?.problems ?? [])
+      Problems: () => problems
         .map(({ path, file, line, severity, message, hint }) => `${path ?? file}:${line}: ${severity}: ${message}${hint ? `\n  ${hint}` : ''}`)
         .join('\n'),
       'Serial Monitor': () => serialText.current?.() ?? ''
@@ -654,7 +669,7 @@ export function App(): React.JSX.Element {
               <button key={name} aria-label={name === 'Serial Monitor' ? name : undefined} aria-pressed={name === output} onClick={() => setOutput(name)}>
                 {/* The full name doesn't fit when the console is narrow. */}
                 {name === 'Serial Monitor' ? 'Serial' : name}
-                {name === 'Problems' && !!result?.problems.length && <span className="count">{result.problems.length}</span>}
+                {name === 'Problems' && problems.length > 0 && <span className="count">{problems.length}</span>}
               </button>
             ))}
             <span className="status" role="status" data-status={stage ?? result?.upload?.status ?? result?.status}>
@@ -683,10 +698,10 @@ export function App(): React.JSX.Element {
                   : 'Build output will appear here.'}
               </pre>
             )}
-            {output === 'Problems' && !result?.problems.length && (
+            {output === 'Problems' && !problems.length && (
               <p>{result?.status === 'failed' ? 'The build failed. See Output for details.' : 'No problems.'}</p>
             )}
-            {output === 'Problems' && result?.problems.map((problem, index) => (
+            {output === 'Problems' && problems.map((problem, index) => (
               <div key={index} className="problem-row">
               <button className="problem" disabled={!problem.path} onClick={() => goTo(problem)}>
                 {problem.severity === 'error' ? <CircleAlert size={15} aria-label="Error" /> : <TriangleAlert size={15} aria-label="Warning" />}

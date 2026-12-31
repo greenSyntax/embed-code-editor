@@ -76,4 +76,4 @@ npm test            # Build, then run all tests
 
 ## Not built yet
 
-Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.
+Go to Definition, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.

@@ -94,6 +94,8 @@ export interface Problem {
   file: string
   line: number
   column: number
+  /** Where the underline ends, if it covers more than one word. */
+  endColumn?: number
   severity: 'error' | 'warning'
   message: string
   hint: string | null
@@ -204,6 +206,8 @@ export interface EmbedApi {
   onDevices(listener: (state: DeviceState) => void): () => void
   languageState(): Promise<LanguageState>
   onLanguageState(listener: (state: LanguageState) => void): () => void
+  /** Everything the language server finds wrong in one open file, sent again after each change. */
+  onLanguageProblems(listener: (path: string, problems: Problem[]) => void): () => void
   openInLanguage(path: string, text: string): void
   changeInLanguage(path: string, edits: LanguageEdit[]): void
   closeInLanguage(path: string): void

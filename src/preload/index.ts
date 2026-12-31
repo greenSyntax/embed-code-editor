@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DeviceState, EmbedApi, LanguageState, MenuCommand, SerialState, ToolProgress } from '../shared/api'
+import type { DeviceState, EmbedApi, LanguageState, MenuCommand, Problem, SerialState, ToolProgress } from '../shared/api'
 
 const api: EmbedApi = {
   platform: process.platform,
@@ -41,6 +41,11 @@ const api: EmbedApi = {
     const handler = (_event: unknown, state: LanguageState): void => listener(state)
     ipcRenderer.on('language:state', handler)
     return () => ipcRenderer.removeListener('language:state', handler)
+  },
+  onLanguageProblems: (listener) => {
+    const handler = (_event: unknown, path: string, problems: Problem[]): void => listener(path, problems)
+    ipcRenderer.on('language:problems', handler)
+    return () => ipcRenderer.removeListener('language:problems', handler)
   },
   openInLanguage: (path, text) => ipcRenderer.send('language:open', path, text),
   changeInLanguage: (path, edits) => ipcRenderer.send('language:change', path, edits),

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { launch, startBuild } from './launch.mjs'
 
 // Uses the real language server, clangd and Arduino Uno package.
 const CODE = '#include "motor.h"\nint ledPin = 13;\nvoid setup() {\n  pinMode(ledPin, OUTPUT);\n\n}\n\nvoid loop() {\n}\n'
@@ -120,6 +120,40 @@ test('says why suggestions are off when the board package is missing', async () 
   await page.evaluate(() => window.embed.chooseBoard({ name: 'Arduino Uno', fqbn: 'arduino:avr:uno' }))
   await off.waitFor({ state: 'hidden' })
   await knows('delayMicroseconds')
+})
+
+test('shows a missing semicolon while typing, on the right line', async () => {
+  await page.getByRole('button', { name: 'Problems' }).click()
+  await emptyLine()
+  // motor.h isn't used, but that is a style tip and not a problem.
+  await page.getByText('No problems.').waitFor()
+  await page.keyboard.type('delay(1000) // wait')
+  const problem = page.locator('.problem')
+  await problem.waitFor()
+  // The next word is on line 6, but line 5 needs the semicolon.
+  assert.match(await problem.innerText(), /^Expected ';' after expression\s+Blink\.ino:5$/)
+  const [mark, line] = await Promise.all([page.locator('.squiggly-error').first().boundingBox(), page.locator('.view-line').nth(4).boundingBox()])
+  assert.ok(Math.abs(mark.y - line.y) < 6 && mark.width > 60, JSON.stringify([mark, line]))
+  if (process.env.SCREENSHOT_LIVE) await page.screenshot({ path: process.env.SCREENSHOT_LIVE })
+  for (let i = 0; i < ' // wait'.length; i++) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type(';')
+  await page.getByText('No problems.').waitFor()
+  await page.locator('.squiggly-error').first().waitFor({ state: 'detached' })
+})
+
+test("the compiler's errors give way to live ones after an edit", async () => {
+  await emptyLine()
+  await page.keyboard.type('delay(1000)')
+  await startBuild(app, page, 'Verify')
+  await page.locator('.status', { hasText: 'Build failed' }).waitFor({ timeout: 50_000 })
+  const problem = page.locator('.problem')
+  assert.equal(await problem.count(), 1)
+  assert.match(await problem.innerText(), /^expected ';' before[\s\S]*Blink\.ino:5$/)
+  await page.locator('.view-line').nth(4).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(';')
+  await page.getByText('See Output for details').waitFor()
+  await page.locator('.squiggly-error').first().waitFor({ state: 'detached' })
 })
 
 test('leaves nothing running when the app quits', async () => {

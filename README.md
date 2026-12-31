@@ -28,7 +28,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 
 - Board options, such as ESP32 flash size and partitions
 - Library examples and older library versions
-- Go to Definition and errors while typing
+- Go to Definition
 - Breakpoint debugger
 - Installers for macOS, then Windows and Linux
 
