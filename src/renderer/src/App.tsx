@@ -12,7 +12,7 @@ import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
-import { Resizer } from './Resizer'
+import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
 import { preferences, usePreferences } from './preferences'
 import { SerialMonitor } from './SerialMonitor'
@@ -684,7 +684,8 @@ export function App(): React.JSX.Element {
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
-        {panel === 'pins' && sketch && <Visualization board={boards?.board ?? null} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
+        {panel === 'pins' && sketch && !boards && <p className="empty">Loading boards…</p>}
+        {panel === 'pins' && sketch && boards && <Visualization board={boards.board} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
         {panel === 'pins' && !sketch && <p className="empty">Open or create a sketch to see which pins it uses.</p>}
         {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} detecting={detecting} onDetect={(device) => void detect(device)} />}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
@@ -756,6 +757,7 @@ export function App(): React.JSX.Element {
         )}
         </div>
       </aside>
+      {!paneHidden && <PaneResizer kind={panel === 'pins' ? 'pins' : 'list'} />}
 
       <main>
         <div className="toolbar drag">

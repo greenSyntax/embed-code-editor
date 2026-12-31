@@ -61,11 +61,11 @@ ul { list-style: none; }
 .app {
   display: grid;
   height: 100%;
-  grid-template: var(--top) minmax(0, 1fr) / var(--strip-width) 232px minmax(0, 1fr);
+  grid-template: var(--top) minmax(0, 1fr) / var(--strip-width) min(var(--pane-size, 232px), 100vw - var(--strip-width) - 420px) minmax(0, 1fr);
   grid-template-areas: 'top top main' 'rail side main';
 }
 /* The drawing of a board needs room for variable names on both sides. */
-.app[data-panel='pins']:not([data-pane='hidden']) { grid-template-columns: var(--strip-width) 372px minmax(0, 1fr); }
+.app[data-panel='pins']:not([data-pane='hidden']) { grid-template-columns: var(--strip-width) min(var(--pane-size, 372px), 100vw - var(--strip-width) - 420px) minmax(0, 1fr); }
 /* With the list hidden, the toolbar becomes a full-width top bar beside the Mac window buttons.
    The icon strip sits below it, topped by the button that brings the list back. */
 .app[data-pane='hidden'] { grid-template: var(--bar) minmax(0, 1fr) / var(--strip-width) minmax(0, 1fr); grid-template-areas: none; }
@@ -152,6 +152,10 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .resizer:focus-visible { outline: 0; }
 .work[data-console='right'] .resizer { width: 9px; height: auto; margin: 0 -5px 0 -4px; cursor: col-resize; }
 .work[data-console='right'] .resizer::after { inset: 0 auto 0 4px; width: 2px; height: auto; }
+/* Its grip always shows, because nothing else says that the pane can be made wider. */
+.pane-resizer { grid-area: 2 / 3; justify-self: start; width: 9px; height: auto; margin: 0 0 0 -4px; cursor: col-resize; }
+.pane-resizer::after { inset: 0 auto 0 4px; width: 2px; height: auto; }
+.pane-resizer::before { content: ''; position: absolute; top: 50%; left: 3px; width: 4px; height: 36px; border-radius: 2px; background: rgb(from var(--ink) r g b / 0.5); translate: 0 -50%; }
 .output { display: flex; flex: none; flex-direction: column; height: clamp(120px, var(--console-size, 200px), max(120px, 100% - 140px)); border-top: 1px solid var(--divider); background: var(--panel); }
 .work[data-console='right'] .output { width: clamp(320px, var(--console-size, min(38%, 480px)), max(320px, 100% - 240px)); height: auto; border-top: 0; border-left: 1px solid var(--divider); }
 .work[data-console='right'] .problem { flex-wrap: wrap; row-gap: 2px; }

@@ -67,7 +67,7 @@ flowchart TD
 | `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
-| `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The console's draggable edge, the bottom bar and the messages |
+| `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The draggable edges of the console and the left pane, the bottom bar and the messages |
 | `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
 | `language.ts` | Connects the language server to the editor: suggestions, hints, hover and errors while typing |
 | `syntax.ts` | Syntax colors |

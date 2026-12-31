@@ -95,10 +95,20 @@ test('shows file details and the Git branch', async () => {
   await page.locator('.tab', { hasText: 'sensor.h' }).getByRole('button').last().click()
 })
 
+/** Waits for a size, because the page can still be handling the last mouse move. */
+const near = async (measure, wanted) => {
+  let actual
+  for (let i = 0; i < 30; i++) {
+    actual = await measure()
+    if (Math.abs(actual - wanted) <= 3) return
+    await page.waitForTimeout(100)
+  }
+  assert.fail(`${actual} is not near ${wanted}`)
+}
+
 test('resizes the console by dragging its edge, in both positions', async () => {
   const handle = page.getByRole('separator', { name: 'Resize console' })
   const size = async () => page.locator('.output').boundingBox()
-  const near = (actual, wanted) => assert.ok(Math.abs(actual - wanted) <= 3, `${actual} is not near ${wanted}`)
   const drag = async (dx, dy) => {
     const box = await handle.boundingBox()
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
@@ -111,31 +121,77 @@ test('resizes the console by dragging its edge, in both positions', async () => 
   }
   const usualHeight = (await size()).height
   await drag(0, -80)
-  near((await size()).height, usualHeight + 80)
+  await near(async () => (await size()).height, usualHeight + 80)
 
   await page.getByRole('button', { name: 'Move console to the right' }).click()
   const usualWidth = (await size()).width
   await drag(-100, 0)
-  near((await size()).width, usualWidth + 100)
+  await near(async () => (await size()).width, usualWidth + 100)
   await page.reload()
   await page.locator('.view-line').first().waitFor()
-  near((await size()).width, usualWidth + 100)
+  await near(async () => (await size()).width, usualWidth + 100)
 
   // Neither side can be squeezed away.
   await drag(-2000, 0)
-  near((await page.locator('.code').boundingBox()).width, 240)
+  await near(async () => (await page.locator('.code').boundingBox()).width, 240)
   await drag(2000, 0)
-  near((await size()).width, 320)
+  await near(async () => (await size()).width, 320)
   await handle.press('ArrowLeft')
-  near((await size()).width, 344)
+  await near(async () => (await size()).width, 344)
   await handle.dblclick()
-  near((await size()).width, usualWidth)
+  await near(async () => (await size()).width, usualWidth)
 
   // Each position keeps its own size.
   await page.getByRole('button', { name: 'Move console to the bottom' }).click()
-  near((await size()).height, usualHeight + 80)
+  await near(async () => (await size()).height, usualHeight + 80)
   await handle.dblclick()
-  near((await size()).height, usualHeight)
+  await near(async () => (await size()).height, usualHeight)
+})
+
+test('resizes the left pane by dragging its edge, and Visualization on its own', async () => {
+  const handle = page.getByRole('separator', { name: 'Resize left pane' })
+  const width = async (selector = '.sidebar') => (await page.locator(selector).boundingBox()).width
+  const open = (name) => page.getByRole('button', { name, exact: true }).click()
+  const drag = async (dx) => {
+    const box = await handle.boundingBox()
+    const [x, y] = [box.x + box.width / 2, box.y + 100]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx / 2, y)
+    await page.mouse.move(x + dx, y)
+    if (process.env.SCREENSHOT_PANE && dx === 120) await page.screenshot({ path: process.env.SCREENSHOT_PANE })
+    await page.mouse.up()
+  }
+  await open('Sketch')
+  await near(async () => await width(), 232)
+  await drag(60)
+  await near(async () => await width(), 292)
+  await open('Visualization')
+  await near(async () => await width(), 372)
+  await drag(120)
+  await near(async () => await width(), 492)
+  await page.reload()
+  await page.locator('.view-line').first().waitFor()
+  await near(async () => await width(), 292)
+  await open('Visualization')
+  await near(async () => await width(), 492)
+
+  // Neither side can be squeezed away.
+  await drag(3000)
+  await near(async () => await width('main'), 420)
+  await page.getByRole('button', { name: 'Move console to the right' }).click()
+  await drag(3000)
+  await near(async () => await width('main'), 560)
+  await page.getByRole('button', { name: 'Move console to the bottom' }).click()
+  await drag(-3000)
+  await near(async () => await width(), 320)
+  await handle.press('ArrowRight')
+  await near(async () => await width(), 344)
+  await handle.dblclick()
+  await near(async () => await width(), 372)
+  await open('Sketch')
+  await handle.dblclick()
+  await near(async () => await width(), 232)
 })
 
 test('uses the space of the window buttons in full screen', { skip: process.platform !== 'darwin' }, async () => {
