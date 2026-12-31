@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, Cable, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
@@ -39,9 +39,9 @@ type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'pins' | 'debugger'
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
   { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
-  { id: 'boards', label: 'Boards', icon: CircuitBoard, empty: '' },
+  { id: 'boards', label: 'Boards', icon: Cpu, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
-  { id: 'pins', label: 'Visualization', icon: Cable, empty: '' },
+  { id: 'pins', label: 'Visualization', icon: FileChartLine, empty: '' },
   { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' }
 ]
 
