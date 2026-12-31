@@ -2,9 +2,15 @@
 
 # Embed Code Editor
 
+[![Tests](https://github.com/greenSyntax/embed-code-editor/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/greenSyntax/embed-code-editor/actions/workflows/test.yml)
+
 A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
 
 > **Early development.** You can write and compile sketches today. Uploading to a board and the Serial Monitor are not built yet.
+
+![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
+
+![Code suggestions for Serial.print](docs/suggestions.png)
 
 ## What works
 
@@ -69,6 +75,10 @@ softwareupdate --install-rosetta
 Syntax colors are in `src/renderer/src/syntax.ts`.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts work together. [CLAUDE.md](CLAUDE.md) has the rules for AI agents.
+
+## Contributing
+
+Bug reports, ideas and code are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
