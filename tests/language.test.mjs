@@ -113,10 +113,10 @@ test('comes back after the language server stops unexpectedly', async () => {
 
 test('says why suggestions are off when the board package is missing', async () => {
   await typeUntil('delayMicro', 'delayMicroseconds')
-  await page.evaluate(() => window.embed.chooseBoard({ name: 'ESP32 Dev Module', fqbn: 'esp32:esp32:esp32' }))
+  await page.evaluate(() => window.embed.chooseBoard({ name: 'Acme Rocket', fqbn: 'acme:avr:rocket' }))
   const off = page.getByLabel('File details').getByText('Suggestions off')
   await off.waitFor()
-  assert.match(await off.getAttribute('title'), /ESP32 Dev Module is installed/)
+  assert.match(await off.getAttribute('title'), /Acme Rocket is installed/)
   await page.evaluate(() => window.embed.chooseBoard({ name: 'Arduino Uno', fqbn: 'arduino:avr:uno' }))
   await off.waitFor({ state: 'hidden' })
   await knows('delayMicroseconds')

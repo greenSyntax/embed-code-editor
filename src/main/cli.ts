@@ -73,7 +73,8 @@ export async function runWithProgress(
       if (key !== last) report(progress)
       last = key
     },
-    extra
+    // The default of one minute covers a whole file, and compilers can be hundreds of megabytes.
+    { ARDUINO_NETWORK_CONNECTION_TIMEOUT: '30m', ...extra }
   )
 }
 

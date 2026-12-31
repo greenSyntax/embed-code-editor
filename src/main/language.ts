@@ -303,6 +303,9 @@ async function start(sketchRoot: string | null, board: Board | null): Promise<vo
     const folder = await mkdtemp(join(workFolder(), 'run-'))
     const config = join(folder, 'arduino-cli.yaml')
     await writeFile(config, `board_manager:\n  additional_urls: ${JSON.stringify(boardSources())}\n`)
+    // clangd reads this for the server's copy of the sketch. It gives up on processor names it doesn't know,
+    // such as "esp-base" on the ESP32-C3. They only matter for making fast programs.
+    await writeFile(join(folder, '.clangd'), 'CompileFlags:\n  Remove: [-mtune=*]\n')
     if (mine !== turn) return void (await rm(folder, { recursive: true, force: true }))
 
     const args = ['-cli', cli, '-cli-config', config, '-clangd', clangd, '-fqbn', board.fqbn, '-board-name', board.name, '-jobs', '2']

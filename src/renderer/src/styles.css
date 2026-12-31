@@ -224,6 +224,9 @@ form.serial-bar { padding: 6px 16px 8px; }
 .boards summary { padding: 9px 16px; }
 .boards small { color: #d3d6d8; font-size: 12px; }
 .boards .file { padding-left: 16px; text-align: left; }
+.options label { display: grid; gap: 4px; padding: 5px 16px; }
+.options .select, .options select { min-width: 0; width: 100%; }
+.options select { appearance: none; height: 28px; padding: 0 28px 0 10px; border: 0; border-radius: 6px; background: rgb(0 0 0 / 0.35); color: inherit; font: inherit; font-size: 12px; text-overflow: ellipsis; }
 .package { padding: 8px 10px; }
 .package strong, .package small { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .package small { font-weight: 400; }

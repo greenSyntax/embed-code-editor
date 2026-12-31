@@ -24,6 +24,8 @@ const USB_VENDORS: Record<string, string> = {
   '1a86': 'CH340 USB serial (common on NodeMCU and Uno clones)',
   '0403': 'FTDI USB serial'
 }
+/** What the Pico package calls a board in upload mode. */
+const PICO_DRIVE = 'UF2_Board'
 const RETRY_DELAY = 3000
 
 let watcher: ChildProcess | null = null
@@ -60,6 +62,13 @@ export function jsonObjects(onObject: (text: string) => void): (chunk: string) =
 
 function apply(event: PortEvent): void {
   const { address, protocol, properties = {} } = event.port ?? {}
+  if (address === PICO_DRIVE) {
+    if (event.eventType !== 'add') devices.delete(address)
+    else devices.set(address, {
+      address, name: 'Raspberry Pi Pico', usb: true, likelyBoard: true, usbId: null, serialNumber: null, drive: true, connected: true
+    })
+    return
+  }
   if (!address || protocol !== 'serial') return
   if (event.eventType === 'remove') {
     const known = devices.get(address)
@@ -75,6 +84,7 @@ function apply(event: PortEvent): void {
       likelyBoard: Boolean(event.matching_boards?.length || (vendor && USB_VENDORS[vendor])),
       usbId: vendor ? `${vendor}:${properties.pid?.toLowerCase().replace(/^0x/, '') ?? '?'}` : null,
       serialNumber: properties.serialNumber || null,
+      drive: false,
       connected: true
     })
   }

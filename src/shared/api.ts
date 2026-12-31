@@ -13,6 +13,13 @@ export interface Board {
 /** Used until the person chooses a board. */
 export const DEFAULT_BOARD: Board = { name: 'Arduino Uno', fqbn: 'arduino:avr:uno' }
 
+/** A setting of the chosen board, such as its flash size. */
+export interface BoardOption {
+  id: string
+  label: string
+  value: string
+  values: { value: string; label: string }[]
+}
 export interface BoardPackage {
   id: string
   name: string
@@ -80,6 +87,8 @@ export interface Device {
   likelyBoard: boolean
   usbId: string | null
   serialNumber: string | null
+  /** True for a Pico waiting for its first sketch. It appears as a USB drive, with no serial port. */
+  drive: boolean
   connected: boolean
 }
 
@@ -196,6 +205,9 @@ export interface EmbedApi {
   boards(): Promise<BoardsState>
   refreshBoards(): Promise<BoardsState>
   chooseBoard(board: Board): Promise<void>
+  /** The chosen board's options. Most Arduino boards have none. */
+  boardOptions(): Promise<BoardOption[]>
+  setBoardOption(id: string, value: string): Promise<BoardOption[]>
   installPackage(id: string): Promise<BoardsState>
   /** Resolves to null if the person decides to keep it. */
   removePackage(id: string): Promise<BoardsState | null>
@@ -224,7 +236,7 @@ export interface EmbedApi {
   verify(): Promise<BuildResult>
   /** Compiles the sketch, then sends it to the board on a port. */
   upload(port: string): Promise<BuildResult>
-  /** Clears the program and saved data (EEPROM) from the board. The open sketch isn't touched. */
+  /** Clears the program and saved data from the board. The open sketch isn't touched. */
   flush(port: string): Promise<BuildResult>
   /** Called when compiling is done and sending begins. */
   onUploading(listener: () => void): () => void

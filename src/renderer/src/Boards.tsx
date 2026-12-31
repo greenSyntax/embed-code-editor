@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Plus, RefreshCw, X } from 'lucide-react'
-import type { Board, BoardPackage, BoardsState } from '../../shared/api'
+import { ChevronDown, Plus, RefreshCw, X } from 'lucide-react'
+import type { Board, BoardOption, BoardPackage, BoardsState } from '../../shared/api'
 import { sizeText, TaskStatus, useTask } from './task'
 
 interface Props {
@@ -14,7 +14,17 @@ interface Props {
 export function Boards({ state, query, onChange, onError, onSuccess }: Props): React.JSX.Element {
   const { task, progress, run } = useTask(onChange, onError, onSuccess)
   const [address, setAddress] = useState('')
+  const [options, setOptions] = useState<BoardOption[]>([])
   const needsRefresh = state?.needsRefresh
+  const fqbn = state?.board?.fqbn
+  // Another version of the package can have other options.
+  const version = state?.packages.find((item) => item.boards.some((board) => board.fqbn === fqbn))?.installed
+  useEffect(() => {
+    let current = true
+    setOptions([])
+    if (fqbn) void window.embed.boardOptions().then((next) => current && setOptions(next), () => {})
+    return () => { current = false }
+  }, [fqbn, version])
   useEffect(() => {
     if (needsRefresh) void run('Getting the list of boards', window.embed.refreshBoards)
   }, [needsRefresh, run])
@@ -37,6 +47,12 @@ export function Boards({ state, query, onChange, onError, onSuccess }: Props): R
       return { ...state, board }
     })
 
+  const setOption = (id: string, value: string): void =>
+    void run('Changing option', async () => {
+      setOptions(await window.embed.setBoardOption(id, value))
+      return null
+    })
+
   const install = (item: BoardPackage): React.JSX.Element => (
     <li key={item.id} className="package">
       <strong>{item.name}</strong>
@@ -51,6 +67,23 @@ export function Boards({ state, query, onChange, onError, onSuccess }: Props): R
   return (
     <div className="boards">
       <TaskStatus task={task} progress={progress} />
+
+      {state.board && options.length > 0 && !words && (
+        <details className="options">
+          <summary>Options for {state.board.name}</summary>
+          {options.map((option) => (
+            <label key={option.id}>
+              <small>{option.label}</small>
+              <span className="select">
+                <select value={option.value} disabled={!!task} onChange={(event) => setOption(option.id, event.target.value)}>
+                  {option.values.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                <ChevronDown size={13} aria-hidden />
+              </span>
+            </label>
+          ))}
+        </details>
+      )}
 
       <h2>Installed</h2>
       {installed.length === 0 && <p className="empty">{words ? 'No installed boards match.' : 'No board packages installed yet.'}</p>}

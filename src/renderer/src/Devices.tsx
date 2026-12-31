@@ -30,9 +30,9 @@ function Row({ device, selected, onChoose }: RowProps): React.JSX.Element {
         <i className="light" data-on={device.connected} aria-hidden />
         <span>
           <strong>{device.name}</strong>
-          <span className="port">{device.address}</span>
+          {!device.drive && <span className="port">{device.address}</span>}
           <small>
-            {device.connected ? 'Connected' : 'Disconnected'}
+            {!device.connected ? 'Disconnected' : device.drive ? 'Ready for a sketch' : 'Connected'}
             {device.usbId && ` · USB ${device.usbId}`}
           </small>
           {device.serialNumber && <small>Serial {device.serialNumber}</small>}

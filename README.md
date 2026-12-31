@@ -6,7 +6,7 @@
 
 A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
 
-> **Early development.** You can write, compile and upload sketches today. Uploading and the Serial Monitor have been tested only with a simulated Arduino Uno.
+> **Early development.** You can write, compile and upload sketches today. Uploading has been tested with an Arduino Uno. ESP32, ESP8266 and Raspberry Pi Pico sketches compile, but uploading to them hasn't been tested on real boards yet.
 
 ![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
 
@@ -18,16 +18,16 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch without a board (⌘R), jump to errors, and see flash and RAM use
 - **Run:** verify and upload with one button, and see the current step
-- **Flush:** clear the program and saved data (EEPROM) from an Arduino, without changing your code
+- **Flush:** clear the board without changing your code. Arduino AVR boards lose the program and EEPROM, ESP boards lose everything in flash, and a Pico loses the program but keeps stored files
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
+- **Board options:** change settings such as flash size, partitions or processor for the chosen board
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
 - **Devices:** see USB boards as they are plugged in and unplugged
 
 ## Planned
 
-- Board options, such as ESP32 flash size and partitions
 - Library examples and older library versions
 - Go to Definition
 - Breakpoint debugger
@@ -47,7 +47,7 @@ npm run setup
 npm run dev
 ```
 
-`npm run setup` downloads Electron, arduino-cli, [Arduino Language Server](https://github.com/arduino/arduino-language-server) (AGPL-3.0) and [clangd](https://github.com/clangd/clangd), checks them against known checksums, and installs the Arduino AVR package (Uno, Nano, Mega). The tools and package use about 820 MB inside the project folder, besides Electron. Other boards can be installed from the Boards screen.
+`npm run setup` downloads Electron, arduino-cli, [Arduino Language Server](https://github.com/arduino/arduino-language-server) (AGPL-3.0) and [clangd](https://github.com/clangd/clangd), checks them against known checksums, and installs the Arduino AVR package (Uno, Nano, Mega). The tools and package use about 820 MB inside the project folder, besides Electron. Other boards can be installed from the Boards screen. They need more space: about 7 GB for ESP32, 1.7 GB for Raspberry Pi Pico and 450 MB for ESP8266. ESP32 also needs Python 3.
 
 On Apple Silicon Macs, the Arduino AVR compiler needs Rosetta:
 

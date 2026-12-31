@@ -73,11 +73,14 @@ test('saves, then lists errors that open the right file and line', async () => {
   await status('Build failed')
   assert.match(await readFile(join(root, 'Blink.ino'), 'utf8'), /pinMod\(1, OUTPUT\);/)
   const list = page.locator('.problem')
-  assert.deepEqual((await list.allInnerTexts()).map((text) => text.split("\n").pop()), ["util.cpp:2", "Blink.ino:2"])
+  // Files compile at the same time, so their errors can come in any order.
+  assert.deepEqual((await list.allInnerTexts()).map((text) => text.split("\n").pop()).sort(), ["Blink.ino:2", "util.cpp:2"])
   await page.locator('.squiggly-error').first().waitFor()
   assert.match(await list.filter({ hasText: 'pinMod' }).innerText(), /suggested alternative: 'pinMode'[\s\S]*Blink\.ino:2/)
   if (process.env.SCREENSHOT_VERIFY) await page.screenshot({ path: process.env.SCREENSHOT_VERIFY })
-  assert.match(await copyConsole(app, page), /^util\.cpp:2: error: 'y' was not declared[\s\S]*\nBlink\.ino:2: error: 'pinMod' was not declared.*\n  suggested alternative: 'pinMode'/)
+  const copied = await copyConsole(app, page)
+  assert.match(copied, /^util\.cpp:2: error: 'y' was not declared/m)
+  assert.match(copied, /^Blink\.ino:2: error: 'pinMod' was not declared.*\n  suggested alternative: 'pinMode'/m)
   // Moving the console keeps its contents, and problems still open their file.
   const box = async (selector) => page.locator(selector).first().boundingBox()
   await page.getByRole('button', { name: 'Move console to the right' }).click()

@@ -688,9 +688,9 @@ export function App(): React.JSX.Element {
           <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
             <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}</span>
           </button>
-          <button className="pill" title={target ? `Uploads go to ${target.name} on ${target.address}` : 'Show devices'} onClick={() => openPanel('devices')}>
+          <button className="pill" title={target ? `Uploads go to ${target.name}${target.drive ? '' : ` on ${target.address}`}` : 'Show devices'} onClick={() => openPanel('devices')}>
             <i className="light" data-on={connected > 0 || target !== null} aria-hidden />
-            <span>{target ? shortPort(target.address) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
+            <span>{target ? (target.drive ? 'Pico' : shortPort(target.address)) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
           </button>
           <div className="actions">
             {stage && (
@@ -699,7 +699,7 @@ export function App(): React.JSX.Element {
               </span>
             )}
             {sketch && !stage && (
-              <button className="action" title="Clear the program and saved data (EEPROM) from the board. Your code stays." onClick={() => void (target ? build(target, true) : askForDevice())}>
+              <button className="action" title="Clear the program and saved data from the board. Your code stays." onClick={() => void (target ? build(target, true) : askForDevice())}>
                 <Eraser size={15} aria-hidden /> Flush
               </button>
             )}
@@ -775,7 +775,7 @@ export function App(): React.JSX.Element {
               {consoleSide === 'right' ? <PanelBottom size={16} /> : <PanelRight size={16} />}
             </button>
           </div>
-          {output === 'Serial Monitor' && <SerialMonitor target={target} logText={serialText} onNeedDevice={askForDevice} onError={showError} onSuccess={showSuccess} />}
+          {output === 'Serial Monitor' && <SerialMonitor target={target?.drive ? null : target} logText={serialText} onNeedDevice={target?.drive ? () => setError('Upload a sketch to the Pico first. Then it can send messages.') : askForDevice} onError={showError} onSuccess={showSuccess} />}
           <div className="output-body" hidden={output === 'Serial Monitor'}>
             {output === 'Output' && memoryLine && <p>{memoryLine}</p>}
             {output === 'Output' && (

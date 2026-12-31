@@ -39,14 +39,14 @@ flowchart TD
 | `build.ts` | Verify and Upload: runs one at a time, and turns the result into problems, memory use and advice |
 | `processes.ts` | Stops a program and everything it started |
 | `cli.ts` | Runs arduino-cli, reports progress, and allows only one board or library change at a time |
-| `boards.ts` | Board packages, package addresses and the chosen board |
+| `boards.ts` | Board packages, package addresses, the chosen board and its options |
 | `libraries.ts` | Library search, install, ZIP import and removal |
 | `catalog.worker.ts` | Reads Arduino's 60 MB library list on a separate thread, so the app doesn't freeze |
 | `serial.ts` | The Serial Monitor's connection to the board |
 | `devices.ts` | Watches for boards being plugged in and unplugged |
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
-| `settings.ts` | The chosen board and added package addresses, saved in `settings.json` |
+| `settings.ts` | The chosen board, changed board options and added package addresses, saved in `settings.json` |
 
 ### Bridge: `src/preload` and `src/shared`
 
@@ -85,7 +85,7 @@ Run and Upload do the same work: verify, then send. Run is the button for this. 
 2. `arduino-cli upload` sends the result to the chosen device. It runs the right tool for the board, such as avrdude or esptool.
 3. Familiar errors are explained in plain words. The tool's own text is always in Output.
 
-Flush clears the board. It uploads a sketch from the app's data folder that does nothing except empty the EEPROM, because an Uno's bootloader can't. ESP boards still need a full flash erase instead. The open sketch isn't saved or changed.
+Flush clears the board. It uploads a sketch from the app's data folder that does nothing except empty the EEPROM, because an Uno's bootloader can't. ESP packages have an "erase all flash" board option, so for those boards Flush turns it on for that one upload. A Pico keeps files stored in its flash. The open sketch isn't saved or changed.
 
 If one board is connected, it is used automatically. A USB device that isn't recognized as a board is never chosen automatically, because it could be something else, such as a monitor or a phone. The person has to choose it in Devices.
 
@@ -104,12 +104,15 @@ arduino-cli doesn't report when a port has opened. The app shows "Connected" whe
 
 - arduino-cli does the installing. Only one change can run at a time, and not during a build.
 - ESP32, ESP8266 and Raspberry Pi Pico package addresses are built in. Others can be added.
+- Board options come from `arduino-cli board details`. Only those changed from the default are saved, for each board. They are added to the end of the board's ID, so compiling, uploading and code suggestions all use them. Options that an updated package no longer has are dropped.
 - Library search works from Arduino's downloaded list, so it is instant and works offline. Results are ranked by name match, whether the library is official, and how many others need it.
 - Removed libraries go to the Trash.
 
 ### Devices
 
 arduino-cli runs in the background and reports each port as it appears or disappears. If it stops, it is started again after three seconds. Boards that no installed package recognizes get a likely name from their USB vendor ID.
+
+A new Raspberry Pi Pico has no serial port. It appears as a USB drive, which its package reports as a port named `UF2_Board`. The app can upload to it, but the Serial Monitor has to wait until a sketch gives it a serial port.
 
 ### Code suggestions
 
@@ -168,7 +171,7 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 
 - Go to Definition
 - Breakpoint debugger
-- Settings screen and board options
+- Settings screen
 - Installers
 
 Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one.

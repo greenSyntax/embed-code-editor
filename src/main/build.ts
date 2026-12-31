@@ -87,7 +87,11 @@ async function findProblems(root: string, items: Diagnostic[]): Promise<Problem[
 
 function memory(report: CompileReport, name: string): MemoryUse | null {
   const section = report.builder_result?.executable_sections_size?.find((item) => item.name === name)
-  return section?.max_size ? { used: section.size, max: section.max_size } : null
+  if (section?.max_size) return { used: section.size, max: section.max_size }
+  // The ESP8266 package only prints its sizes, as in "Code in flash (default), used 238720 / 1048576 bytes (22%)".
+  const label = name === 'text' ? 'Code in flash' : 'Variables and constants in RAM'
+  const found = new RegExp(`${label}.*, used (\\d+) / (\\d+) bytes`).exec(joinText(report.compiler_out, report.compiler_err))
+  return found ? { used: Number(found[1]), max: Number(found[2]) } : null
 }
 
 async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
@@ -176,7 +180,10 @@ function uploadHint(text: string, board: Board): string | null {
   }
   // avrdude also says it couldn't open the port when the board gives no proper answer, so look for that first.
   if (/failed to connect to esp/i.test(text)) {
-    return "The board didn't answer. Hold its BOOT button while the upload starts, then try again."
+    return "The board didn't answer. Hold its BOOT or FLASH button while the upload starts, then try again."
+  }
+  if (/no drive to deploy/i.test(text)) {
+    return "The board didn't answer. Unplug it, hold its BOOTSEL button while you plug it back in, then try again."
   }
   if (/not in sync|not responding|timed? ?out|no response/i.test(text)) {
     return `The board didn't answer. Check that it is ${/^[aeiou]/i.test(board.name) ? 'an' : 'a'} ${board.name}, and that the right device is chosen.`

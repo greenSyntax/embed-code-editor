@@ -40,6 +40,7 @@ npm test            # Build, then run all tests
 - Take its path and environment from `arduinoTools()`. Without that environment it uses the person's own Arduino folders.
 - Use `runCli`, `runJson` or `runWithProgress`. Wrap anything that changes packages or libraries in `exclusive()`.
 - Commands about boards need `sourceArgs()`.
+- Use `targetBoard()` for anything that compiles, uploads or reads code, because it includes the board's options. `currentBoard()` has only the plain board ID.
 - After changing boards, libraries or the list of sketch files, call `restartLanguage()`.
 - Every program the app starts must stop when the window closes and when the app exits. See `closed` and `process.on('exit')` in `index.ts`.
 
@@ -73,7 +74,11 @@ npm test            # Build, then run all tests
 - **One program per port:** anything else that uses a board's port must call `reservePort()` first and `releasePort()` after, as uploading does.
 - **Upload ports:** don't pass `--protocol`. arduino-cli then refuses ports it hasn't detected, including the simulated board.
 - **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
+- **Large downloads:** arduino-cli's network timeout covers the whole file, not just connecting, so installs go through `runWithProgress`, which raises it.
+- **Memory use:** the ESP8266 package prints its sizes as text instead of reporting them. See `memory()` in `build.ts`.
+- **Unknown processors:** clangd reads nothing if a board's flags name a processor it doesn't know. `language.ts` removes `-mtune` for this, through a `.clangd` file in its run folder.
+- **New Picos:** they have no serial port. Their device has `drive: true`.
 
 ## Not built yet
 
-Go to Definition, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.
+Go to Definition, debugger, Settings screen and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.

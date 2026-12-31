@@ -69,6 +69,20 @@ test('shows a board as disconnected when unplugged, then connected again', { ski
   await page.getByRole('button', { name: '2 devices connected' }).waitFor()
 })
 
+test('shows a new Pico, which has no serial port', { skip }, async () => {
+  const pico = { address: 'UF2_Board', protocol: 'uf2conv', properties: { vid: '0x000a', pid: '0x2e8a' } }
+  await emit('add', { port: pico })
+  assert.match(await row('Raspberry Pi Pico').innerText(), /^Raspberry Pi Pico\s+Ready for a sketch$/)
+  await row('Raspberry Pi Pico').click()
+  await page.locator('.toolbar').getByRole('button', { name: 'Pico', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Serial Monitor', exact: true }).click()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.locator('.toast', { hasText: 'Upload a sketch to the Pico first' }).waitFor()
+  await emit('remove', { port: pico })
+  await row('Raspberry Pi Pico').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '2 devices connected' }).waitFor()
+})
+
 test('restarts detection if it stops', { skip }, async () => {
   process.kill(Number(running().split('\n')[0]))
   await page.getByText('Trying again').waitFor()

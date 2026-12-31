@@ -5,6 +5,8 @@ import type { Board } from '../shared/api'
 
 interface Settings {
   board?: Board | null
+  /** Options changed from the package's defaults, by board. */
+  boardOptions?: Record<string, Record<string, string>>
   /** Board package addresses added by the person, on top of the built-in ones. */
   boardSources?: string[]
 }

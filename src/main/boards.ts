@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  DEFAULT_BOARD, type Board, type BoardPackage, type BoardsState, type ToolProgress
+  DEFAULT_BOARD, type Board, type BoardOption, type BoardPackage, type BoardsState, type ToolProgress
 } from '../shared/api'
 import { exclusive, runCli, runJson, runWithProgress } from './cli'
 import { saveSettings, settings } from './settings'
@@ -36,6 +36,9 @@ interface BoardReport {
     platform: { metadata: { id: string; maintainer?: string }; release: { name?: string; version: string } }
   }[]
 }
+interface DetailsReport {
+  config_options?: { option: string; option_label: string; values: { value: string; value_label: string; selected?: boolean }[] }[]
+}
 interface PackageIndex {
   packages?: {
     name: string
@@ -52,10 +55,10 @@ interface PackageIndex {
 const customSources = (): string[] => settings().boardSources ?? []
 const indexName = (url: string): string => new URL(url).pathname.split('/').pop() ?? ''
 
-/** Tells arduino-cli about every board package list, built in and custom. */
 /** Addresses of every package list in use. */
 export const boardSources = (): string[] => [...BUILT_IN_SOURCES, ...customSources()]
 
+/** Tells arduino-cli about every board package list, built in and custom. */
 export const sourceArgs = (sources = boardSources()): string[] => [
   '--additional-urls',
   sources.join(',')
@@ -63,6 +66,63 @@ export const sourceArgs = (sources = boardSources()): string[] => [
 
 export const currentBoard = (): Board | null =>
   settings().board === undefined ? DEFAULT_BOARD : (settings().board ?? null)
+
+const changedOptions = (board: Board): Record<string, string> => settings().boardOptions?.[board.fqbn] ?? {}
+
+/** Options are part of a board's address, as in esp32:esp32:esp32:FlashSize=8M,PSRAM=enabled. */
+function withOptions(board: Board, options: Record<string, string>): Board {
+  const list = Object.entries(options).map(([id, value]) => `${id}=${value}`)
+  return list.length ? { ...board, fqbn: `${board.fqbn}:${list.join(',')}` } : board
+}
+
+/** The chosen board with its options. Everything that compiles or uploads needs this one. */
+export function targetBoard(): Board | null {
+  const board = currentBoard()
+  return board && withOptions(board, changedOptions(board))
+}
+
+export async function boardOptions(): Promise<BoardOption[]> {
+  const board = currentBoard()
+  if (!board) return []
+  const report = await runJson<DetailsReport>(['board', 'details', '--fqbn', board.fqbn, ...sourceArgs()])
+  const changed = changedOptions(board)
+  const kept: Record<string, string> = {}
+  const options = (report.config_options ?? []).map(({ option, option_label, values }) => {
+    const standard = (values.find((item) => item.selected) ?? values[0])?.value ?? ''
+    const own = values.some((item) => item.value === changed[option]) ? changed[option] : undefined
+    if (own !== undefined && own !== standard) kept[option] = own
+    return {
+      id: option, label: option_label, value: own ?? standard,
+      values: values.map((item) => ({ value: item.value, label: item.value_label }))
+    }
+  })
+  // An updated package can drop an option, and arduino-cli refuses to compile with one it doesn't know.
+  if (JSON.stringify(kept) !== JSON.stringify(changed)) saveOptions(board, kept)
+  return options
+}
+
+function saveOptions(board: Board, options: Record<string, string>): void {
+  const { [board.fqbn]: _, ...others } = settings().boardOptions ?? {}
+  saveSettings({ boardOptions: Object.keys(options).length ? { ...others, [board.fqbn]: options } : others })
+}
+
+export async function setBoardOption(id: string, value: string): Promise<BoardOption[]> {
+  const board = currentBoard()
+  const option = (await boardOptions()).find((item) => item.id === id)
+  if (!board || !option?.values.some((item) => item.value === value)) throw new Error("This board doesn't have that option.")
+  saveOptions(board, { ...changedOptions(board), [id]: value })
+  return boardOptions()
+}
+
+/** The chosen board, set to erase all of its flash first if its package can do that, as ESP packages can. */
+export async function boardToErase(): Promise<Board | null> {
+  const board = currentBoard()
+  if (!board) return null
+  const erase = (await boardOptions()).find(
+    (option) => ['wipe', 'EraseFlash'].includes(option.id) && option.values.some((item) => item.value === 'all')
+  )
+  return withOptions(board, { ...changedOptions(board), ...(erase && { [erase.id]: 'all' }) })
+}
 
 function hostMatches(host: string): boolean {
   if (process.platform === 'darwin') return host.includes('darwin')
@@ -183,6 +243,8 @@ export const installPackage = (id: string, report: (progress: ToolProgress) => v
   exclusive(async () => {
     assertPackageId(id)
     await runWithProgress(['core', 'install', id, ...sourceArgs()], report)
+    // Drops options that the new version no longer has.
+    if (currentBoard()?.fqbn.startsWith(`${id}:`)) await boardOptions().catch(() => {})
     return boardsState()
   })
 
