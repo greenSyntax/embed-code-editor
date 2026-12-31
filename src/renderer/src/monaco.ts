@@ -58,37 +58,50 @@ languages.setMonarchTokensProvider('arduino', {
 
 const color = (hex: string): string => hex.slice(1)
 
-editor.defineTheme('embed-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [
-    { token: '', foreground: color(syntax.text) },
-    { token: 'identifier', foreground: color(syntax.text) },
-    { token: 'delimiter', foreground: color(syntax.text) },
-    { token: 'keyword', foreground: color(syntax.keyword) },
-    { token: 'function', foreground: color(syntax.function) },
-    { token: 'string', foreground: color(syntax.string) },
-    { token: 'number', foreground: color(syntax.number) },
-    { token: 'constant', foreground: color(syntax.constant) },
-    { token: 'type', foreground: color(syntax.type) },
-    { token: 'comment', foreground: color(syntax.comment) }
-  ],
-  colors: {
-    'editor.background': syntax.background,
-    'editor.foreground': syntax.text,
-    'editorLineNumber.foreground': syntax.lineNumber,
-    'editorLineNumber.activeForeground': '#ffffff',
-    'editor.lineHighlightBackground': '#1a1a1a',
-    'editor.lineHighlightBorder': '#00000000',
-    'editor.selectionBackground': '#424ef166',
-    'editorCursor.foreground': '#ffffff',
-    'editorWidget.background': '#1a1a1a',
-    'editorWidget.border': '#333333',
-    focusBorder: '#6a74ff',
-    // White at every nesting level, as in the design. Monaco can reset the option that turns these colors off.
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`editorBracketHighlight.foreground${level}`, syntax.text]))
-  }
-})
+/** The editor's own parts that aren't code. */
+const parts = {
+  dark: { strong: '#ffffff', raised: '#1a1a1a', border: '#333333', focus: '#6a74ff', selection: '#424ef166' },
+  light: { strong: '#1b1c1f', raised: '#f5f5f8', border: '#d9d9df', focus: '#4a55f0', selection: '#424ef133' }
+}
+for (const theme of ['dark', 'light'] as const) {
+  const colors = syntax[theme]
+  const { strong, raised, border, focus, selection } = parts[theme]
+  editor.defineTheme(`embed-${theme}`, {
+    base: theme === 'dark' ? 'vs-dark' : 'vs',
+    inherit: true,
+    rules: [
+      { token: '', foreground: color(colors.text) },
+      { token: 'identifier', foreground: color(colors.text) },
+      { token: 'delimiter', foreground: color(colors.text) },
+      { token: 'keyword', foreground: color(colors.keyword) },
+      { token: 'function', foreground: color(colors.function) },
+      { token: 'string', foreground: color(colors.string) },
+      { token: 'number', foreground: color(colors.number) },
+      { token: 'constant', foreground: color(colors.constant) },
+      { token: 'type', foreground: color(colors.type) },
+      { token: 'comment', foreground: color(colors.comment) }
+    ],
+    colors: {
+      'editor.background': colors.background,
+      'editor.foreground': colors.text,
+      'editorLineNumber.foreground': colors.lineNumber,
+      'editorLineNumber.activeForeground': strong,
+      'editor.lineHighlightBackground': raised,
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': selection,
+      'editorCursor.foreground': strong,
+      'editorWidget.background': raised,
+      'editorWidget.border': border,
+      focusBorder: focus,
+      // One color at every nesting level, as in the design. Monaco can reset the option that turns these colors off.
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`editorBracketHighlight.foreground${level}`, colors.text]))
+    }
+  })
+}
+/** The main process turns the Theme setting into the page's light or dark mode, and also follows the system. */
+const lightMode = window.matchMedia('(prefers-color-scheme: light)')
+const themeName = (): string => (lightMode.matches ? 'embed-light' : 'embed-dark')
+lightMode.addEventListener('change', () => editor.setTheme(themeName()))
 
 const SOURCE = /\.(ino|pde|h|hh|hpp|c|cc|cpp|cxx)$/i
 
@@ -148,7 +161,7 @@ function chosenOptions(): editor.IEditorOptions & editor.IGlobalEditorOptions {
 export const createEditor = (element: HTMLElement): editor.IStandaloneCodeEditor => {
   const instance = editor.create(element, {
     model: null,
-    theme: 'embed-dark',
+    theme: themeName(),
     fontFamily: "'Fira Code', monospace",
     fontLigatures: true,
     ...chosenOptions(),

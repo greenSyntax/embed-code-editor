@@ -25,7 +25,7 @@ import {
 } from './serial'
 import { canDelete, createFile, createSketch, deleteFile, gitBranch, loadSketch, readSketchFile, renameFile, renameSketch, writeSketchFile } from './sketch'
 import { changePreferences, preferences } from './settings'
-import { clearDownloads, storageUse } from './storage'
+import { clearDownloads, downloadsSize, packagesSize } from './storage'
 
 const isMac = process.platform === 'darwin'
 
@@ -39,6 +39,9 @@ let closeMeansQuit = false
 const iconPath = (): string => join(app.getAppPath(), 'build', 'icon.png')
 
 const send = (command: MenuCommand): void => window?.webContents.send('menu', command)
+
+/** Shown behind the page where the system has no frosted glass. The same as --bg in styles.css. */
+const plainBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#141414' : '#ffffff')
 
 function createWindow(): void {
   window = new BrowserWindow({
@@ -60,7 +63,7 @@ function createWindow(): void {
         }
       : process.platform === 'win32'
         ? { backgroundMaterial: 'acrylic' as const }
-        : { backgroundColor: '#141414' }),
+        : { backgroundColor: plainBackground() }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -450,6 +453,8 @@ function registerIpc(): void {
     assertTrusted(event)
     const before = needsLanguage()
     const next = changePreferences(change)
+    // This also sets the page's light or dark mode.
+    nativeTheme.themeSource = next.theme
     if (needsLanguage() !== before) restartLanguage()
     return next
   })
@@ -467,9 +472,13 @@ function registerIpc(): void {
       if (reserved) releasePort(port)
     }
   })
-  ipcMain.handle('storage:use', (event) => {
+  ipcMain.handle('storage:packages', (event) => {
     assertTrusted(event)
-    return storageUse()
+    return packagesSize()
+  })
+  ipcMain.handle('storage:downloads', (event) => {
+    assertTrusted(event)
+    return downloadsSize()
   })
   ipcMain.handle('storage:clear', (event) => {
     assertTrusted(event)
@@ -586,7 +595,9 @@ app.on('window-all-closed', () => {
 })
 
 void app.whenReady().then(async () => {
-  nativeTheme.themeSource = 'dark'
+  nativeTheme.themeSource = preferences().theme
+  // Elsewhere the window has no color of its own.
+  if (process.platform === 'linux') nativeTheme.on('updated', () => window?.setBackgroundColor(plainBackground()))
   if (!app.isPackaged) app.dock?.setIcon(iconPath())
   cleanLanguage()
   registerIpc()

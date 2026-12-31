@@ -28,6 +28,8 @@ export async function copyConsole(app, page) {
 /** Starts the built app with a sketch open. The profile path has a space, as it does on a real Mac. */
 export async function launch(temp, sketch, env = {}) {
   const app = await _electron.launch({
+    // Otherwise Playwright decides between light and dark, not the app.
+    colorScheme: 'no-override',
     executablePath: createRequire(import.meta.url)('electron'),
     args: ['.', `--user-data-dir=${join(temp, 'test profile')}`],
     env: { ...process.env, EMBED_OPEN_SKETCH: sketch, ...env }

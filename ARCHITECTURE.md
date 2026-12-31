@@ -61,6 +61,9 @@ flowchart TD
 |---|---|
 | `App.tsx` | The layout, open tabs, saving, Verify, Upload, Run, and the console |
 | `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
+| `Visualization.tsx` | Draws the chosen board and the variables on its pins |
+| `boardPins.ts`, `BoardArt.tsx` | The pins of each board that has a drawing, and the drawing itself |
+| `pinUses.ts` | Finds which variable uses which pin in the code |
 | `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
@@ -135,9 +138,13 @@ A board with a USB ID of its own names itself. Many others only show their USB c
 
 When an AVR board is chosen and the device could be an ESP board, Run and Flush ask first and stop if it is one. Names are forgotten when the device is unplugged.
 
+### Visualization
+
+It reads the text of all files in the sketch, with unsaved changes, and looks for calls such as `pinMode` and `digitalWrite`, objects from common libraries, and variables with "pin" in their name. It follows variables and `#define` to a number, but doesn't run the code, so pins that are worked out while running don't show. To add a board, add its pins to `boardPins.ts` and check the numbers against `pins_arduino.h` in its package.
+
 ### Settings
 
-Each change is checked and saved by the main process, then used at once. The interface reads the settings before it is first drawn. When suggestions and errors while typing are both off, the language server doesn't run.
+Each change is checked and saved by the main process, then used at once. The interface reads the settings before it is first drawn. The theme sets Electron's `nativeTheme`, which decides the page's light or dark mode, the menus and the window frame. When suggestions and errors while typing are both off, the language server doesn't run.
 
 ### Closing with unsaved changes
 

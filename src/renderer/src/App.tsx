@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings as Gear, Square, TriangleAlert, X
+  Bug, Cable, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
@@ -18,6 +18,7 @@ import { preferences, usePreferences } from './preferences'
 import { SerialMonitor } from './SerialMonitor'
 import { Settings } from './Settings'
 import { StatusBar } from './StatusBar'
+import { Visualization } from './Visualization'
 import { Toasts, type Toast } from './Toasts'
 import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
 
@@ -28,13 +29,14 @@ interface Tab {
   view: editor.ICodeEditorViewState | null
 }
 
-type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'debugger'
+type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'pins' | 'debugger'
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
   { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
   { id: 'boards', label: 'Boards', icon: CircuitBoard, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
+  { id: 'pins', label: 'Visualization', icon: Cable, empty: '' },
   { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' }
 ]
 
@@ -426,7 +428,10 @@ export function App(): React.JSX.Element {
     void window.embed.copyText(text).then(() => showSuccess('Copied to the clipboard'), showError)
   }
 
-  const goTo = (problem: Problem): void => {
+  /** A file's text as it is now, whether or not it is open. */
+  const readSource = useCallback(async (path: string) => tabs.current.get(path)?.model.getValue() ?? window.embed.readFile(path), [])
+
+  const goTo = (problem: Pick<Problem, 'path' | 'line' | 'column'>): void => {
     const { path, line, column } = problem
     if (!path) return
     void run(async () => {
@@ -598,7 +603,7 @@ export function App(): React.JSX.Element {
 
   return (
     <>
-    <div className="app" data-pane={paneHidden ? 'hidden' : 'shown'} inert={settingsOpen}>
+    <div className="app" data-panel={panel} data-pane={paneHidden ? 'hidden' : 'shown'} inert={settingsOpen}>
       <header className="glass-top drag">
         <img src={appIcon} alt="" />
         <strong>Embed</strong>
@@ -679,6 +684,8 @@ export function App(): React.JSX.Element {
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
+        {panel === 'pins' && sketch && <Visualization board={boards?.board ?? null} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
+        {panel === 'pins' && !sketch && <p className="empty">Open or create a sketch to see which pins it uses.</p>}
         {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} detecting={detecting} onDetect={(device) => void detect(device)} />}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
         {panel === 'sketch' && sketch && (

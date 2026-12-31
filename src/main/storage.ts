@@ -1,6 +1,5 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { StorageUse } from '../shared/api'
 import { exclusive, runCli } from './cli'
 import { arduinoTools } from './tools'
 
@@ -27,18 +26,13 @@ async function sizeOfAll(folder: string): Promise<number> {
   return sizes.reduce((sum, size) => sum + size, 0)
 }
 
-export async function storageUse(): Promise<StorageUse> {
-  const { env } = arduinoTools()
-  const [packages, downloads] = await Promise.all([
-    sizeOfAll(join(env.ARDUINO_DIRECTORIES_DATA!, 'packages')),
-    sizeOfAll(env.ARDUINO_DIRECTORIES_DOWNLOADS!)
-  ])
-  return { packages, downloads }
-}
+// Separate, because packages can be many gigabytes and take a while to measure.
+export const packagesSize = (): Promise<number> => sizeOfAll(join(arduinoTools().env.ARDUINO_DIRECTORIES_DATA!, 'packages'))
+export const downloadsSize = (): Promise<number> => sizeOfAll(arduinoTools().env.ARDUINO_DIRECTORIES_DOWNLOADS!)
 
-/** Removes files left over from installs. Nothing that is installed needs them. */
-export const clearDownloads = (): Promise<StorageUse> =>
+/** Removes files left over from installs. Nothing that is installed needs them. Gives the size of what is left. */
+export const clearDownloads = (): Promise<number> =>
   exclusive(async () => {
     await runCli(['cache', 'clean'])
-    return storageUse()
+    return downloadsSize()
   })

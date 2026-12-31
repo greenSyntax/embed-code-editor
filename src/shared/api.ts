@@ -18,12 +18,6 @@ export const DEFAULT_BOARD: Board = { name: 'Arduino Uno', fqbn: 'arduino:avr:un
 export const CONTACT_EMAIL = 'greensyntax@zohomail.in'
 export const PROJECT_PAGE = 'https://github.com/greenSyntax/embed-code-editor'
 
-/** Space on disk, in bytes. */
-export interface StorageUse {
-  packages: number
-  /** Files left over from installs, which can be removed. */
-  downloads: number
-}
 /** A setting of the chosen board, such as its flash size. */
 export interface BoardOption {
   id: string
@@ -262,8 +256,11 @@ export interface EmbedApi {
   changePreferences(change: Partial<Preferences>): Promise<Preferences>
   /** Asks a connected board what it is. Restarts it, but writes nothing. */
   detectBoard(port: string): Promise<DetectedBoard>
-  storageUse(): Promise<StorageUse>
-  clearDownloads(): Promise<StorageUse>
+  /** Space used by board packages, in bytes. */
+  packagesSize(): Promise<number>
+  /** Space used by files left over from installs, which can be removed. */
+  downloadsSize(): Promise<number>
+  clearDownloads(): Promise<number>
   verify(): Promise<BuildResult>
   /** Compiles the sketch, then sends it to the board on a port. */
   upload(port: string): Promise<BuildResult>

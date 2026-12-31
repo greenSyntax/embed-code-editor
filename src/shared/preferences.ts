@@ -2,6 +2,7 @@ import { BAUD_RATES } from './api'
 
 /** What the person can change in Settings. */
 export interface Preferences {
+  theme: 'dark' | 'light' | 'system'
   fontSize: number
   tabSize: number
   wordWrap: boolean
@@ -16,6 +17,7 @@ export interface Preferences {
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
+  theme: 'dark',
   fontSize: 14,
   tabSize: 2,
   wordWrap: false,
@@ -32,6 +34,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
 const YES_NO = [true, false]
 /** Every value that is allowed. Anything else is refused, or ignored when it is read from the file. */
 export const CHOICES: { [Key in keyof Preferences]: readonly Preferences[Key][] } = {
+  theme: ['dark', 'light', 'system'],
   fontSize: [11, 12, 13, 14, 15, 16, 18, 20, 22, 24],
   tabSize: [2, 4, 8],
   wordWrap: YES_NO,

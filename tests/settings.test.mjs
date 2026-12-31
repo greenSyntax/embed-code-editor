@@ -61,11 +61,11 @@ const typeAtEnd = async (text) => {
 test('opens as a pop-up over the editor', async () => {
   await page.locator('.view-line').first().click()
   await button('Settings').click()
-  await popup().getByRole('heading', { name: 'Editor' }).waitFor()
+  await popup().getByRole('heading', { name: 'Appearance' }).waitFor()
   // Typing must not reach the code behind it.
   await page.keyboard.type('zzz')
   assert.doesNotMatch(await page.locator('.view-lines').innerText(), /zzz/)
-  for (const name of ['Code help', 'Build', 'Serial Monitor', 'Storage', 'About us', 'Editor']) {
+  for (const name of ['Code help', 'Build', 'Serial Monitor', 'Storage', 'About us', 'Editor', 'Appearance']) {
     await popup().getByRole('button', { name, exact: true }).click()
     await popup().getByRole('heading', { name, exact: true }).waitFor()
     if (process.env.SCREENSHOT_SETTINGS) await page.screenshot({ path: `${process.env.SCREENSHOT_SETTINGS}-${name.split(' ')[0]}.png` })
@@ -84,6 +84,28 @@ test('opens as a pop-up over the editor', async () => {
   assert.equal(await page.locator('.tab').count(), 1)
 })
 
+test('changes the theme at once, and can follow the system', async () => {
+  const colors = () => page.evaluate(() => {
+    const color = (selector, part) => getComputedStyle(document.querySelector(selector))[part]
+    return [color('main', 'backgroundColor'), color('.monaco-editor', 'backgroundColor'), color('.view-line span span', 'color')]
+  })
+  const DARK = ['rgb(20, 20, 20)', 'rgb(20, 20, 20)', 'rgb(243, 147, 231)']
+  const LIGHT = ['rgb(255, 255, 255)', 'rgb(255, 255, 255)', 'rgb(163, 33, 155)']
+  const shows = (wanted) => until(async () => JSON.stringify(await colors()) === JSON.stringify(wanted))
+  const choose = (name) => settings('Appearance', () => page.getByRole('radio', { name }).check())
+  assert.deepEqual(await colors(), DARK)
+  await choose('Light')
+  await shows(LIGHT)
+  assert.equal((await saved()).theme, 'light')
+  // The menus and window frame, which the system draws.
+  assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors), false)
+  await choose('System')
+  await shows(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) ? DARK : LIGHT)
+  assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'system')
+  await choose('Dark')
+  await shows(DARK)
+})
+
 test('changes the editor at once', async () => {
   assert.equal(await lineStyle(), '14px')
   await page.getByLabel('File details').getByText('4 spaces').waitFor()
@@ -98,7 +120,7 @@ test('changes the editor at once', async () => {
   const lines = await page.locator('.view-line').count()
   await turn('Editor', 'Wrap long lines', true)
   await until(async () => (await page.locator('.view-line').count()) > lines)
-  assert.deepEqual(await saved(), { tabSize: 8, fontSize: 14, wordWrap: true })
+  assert.deepEqual(await saved(), { tabSize: 8, theme: 'dark', fontSize: 14, wordWrap: true })
   await turn('Editor', 'Wrap long lines', false)
 })
 

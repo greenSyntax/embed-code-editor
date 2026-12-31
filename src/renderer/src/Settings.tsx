@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import appIcon from '../../../build/icon.png'
 import { version } from '../../../package.json'
-import { CONTACT_EMAIL, PROJECT_PAGE, type StorageUse } from '../../shared/api'
+import { CONTACT_EMAIL, PROJECT_PAGE } from '../../shared/api'
 import { CHOICES, type Preferences } from '../../shared/preferences'
 import { changePreference, usePreferences } from './preferences'
 import { LINE_ENDINGS } from './SerialMonitor'
@@ -12,7 +12,8 @@ type KeysOf<Type> = { [Key in keyof Preferences]: Preferences[Key] extends Type 
 
 const WARNINGS: Record<string, string> = { none: 'None', default: 'Default', more: 'More', all: 'All' }
 
-const SECTIONS = ['Editor', 'Code help', 'Build', 'Serial Monitor', 'Storage', 'About us'] as const
+const THEMES = { system: 'System', light: 'Light', dark: 'Dark' } as const
+const SECTIONS = ['Appearance', 'Editor', 'Code help', 'Build', 'Serial Monitor', 'Storage', 'About us'] as const
 
 interface Props {
   onClose: () => void
@@ -22,7 +23,7 @@ interface Props {
 
 export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Element {
   const values = usePreferences()
-  const [section, setSection] = useState<(typeof SECTIONS)[number]>('Editor')
+  const [section, setSection] = useState<(typeof SECTIONS)[number]>('Appearance')
   const popup = useRef<HTMLDivElement>(null)
   useEffect(() => popup.current?.focus(), [])
   // On the window, because the focus can leave the pop-up when a button in it turns off.
@@ -31,11 +32,13 @@ export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Elem
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [onClose])
-  const [storage, setStorage] = useState<StorageUse | null>(null)
+  const [packages, setPackages] = useState<number | null>(null)
+  const [downloads, setDownloads] = useState<number | null>(null)
   const [clearing, setClearing] = useState(false)
   useEffect(() => {
     let live = true
-    window.embed.storageUse().then((next) => { if (live) setStorage(next) }, onError)
+    window.embed.packagesSize().then((size) => { if (live) setPackages(size) }, onError)
+    window.embed.downloadsSize().then((size) => { if (live) setDownloads(size) }, onError)
     return () => { live = false }
   }, [])
 
@@ -69,8 +72,8 @@ export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Elem
     onError(null)
     setClearing(true)
     try {
-      const freed = storage?.downloads ?? 0
-      setStorage(await window.embed.clearDownloads())
+      const freed = downloads ?? 0
+      setDownloads(await window.embed.clearDownloads())
       onSuccess(`Freed ${sizeText(freed)}`)
     } catch (error) {
       onError(error)
@@ -92,6 +95,20 @@ export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Elem
         </nav>
         <div className="settings-body">
           <h2>{section}</h2>
+          {section === 'Appearance' && (
+            <div className="themes" role="radiogroup" aria-label="Theme">
+              {Object.entries(THEMES).map(([theme, label]) => (
+                <label key={theme}>
+                  <input type="radio" name="theme" checked={values.theme === theme} onChange={() => change('theme', theme as Preferences['theme'])} />
+                  <span className="preview" data-theme={theme} aria-hidden>
+                    <span><i /><i /></span>
+                    <span><i /><i /><i /></span>
+                  </span>
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
           {section === 'Editor' && (
             <>
               {choice('fontSize', 'Font size', String)}
@@ -123,11 +140,11 @@ export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Elem
             <>
               <div className="setting">
                 <span>Board packages<small>Remove them in Boards.</small></span>
-                <span>{storage ? sizeText(storage.packages) : 'Measuring…'}</span>
+                <span>{packages === null ? 'Measuring…' : sizeText(packages)}</span>
               </div>
               <div className="setting">
-                <span>Leftover downloads<small>{storage ? (storage.downloads ? `${sizeText(storage.downloads)}. Safe to clear.` : 'Nothing to clear.') : 'Measuring…'}</small></span>
-                <button className="small" aria-label="Clear leftover downloads" disabled={clearing || !storage?.downloads} onClick={() => void clear()}>
+                <span>Leftover downloads<small>{downloads === null ? 'Measuring…' : downloads ? `${sizeText(downloads)}. Safe to clear.` : 'Nothing to clear.'}</small></span>
+                <button className="small" aria-label="Clear leftover downloads" disabled={clearing || !downloads} onClick={() => void clear()}>
                   {clearing ? 'Clearing…' : 'Clear'}
                 </button>
               </div>

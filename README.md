@@ -24,7 +24,8 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Board options:** change settings such as flash size, partitions or processor for the chosen board
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
-- **Settings:** font size, tab size, word wrap, automatic saving, code help, compiler warnings, Serial Monitor defaults, and clearing leftover downloads (⌘,)
+- **Visualization:** a drawing of your board that shows which variable in the sketch uses each pin. Has drawings of the Uno, Nano, NodeMCU, ESP32 (38 pins) and Pico
+- **Settings:** dark, light or system theme, font size, tab size, word wrap, automatic saving, code help, compiler warnings, Serial Monitor defaults, and clearing leftover downloads (⌘,)
 - **Devices:** see USB boards as they are plugged in and unplugged
 - **Detect board:** find out which board is connected and choose it, without knowing its name. Run and Flush also stop if an ESP board is connected but an Arduino is chosen
 

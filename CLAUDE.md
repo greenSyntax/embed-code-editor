@@ -47,13 +47,15 @@ npm test            # Build, then run all tests
 **Interface**
 - Icons: `lucide-react` only.
 - Fonts: Fira Code for code, Open Sans for everything else, both from `assets/`.
-- Colors: syntax colors only in `syntax.ts`, shared colors as variables at the top of `styles.css`.
+- Colors: syntax colors only in `syntax.ts`, shared colors as variables at the top of `styles.css`. Give every color a light and a dark value with `light-dark()`, and check both themes.
 - Keep the look minimal. Separate areas with slight differences in shade. Use lines rarely and keep them faint (`--divider`).
 - Toast icons have no background.
 - Text is plain and short, and says what to do next. No jargon.
 - Results and errors appear as toasts, through `showSuccess` and `setError` in `App.tsx`.
 
 **Adding a setting** takes three edits: its type, default and allowed values in `src/shared/preferences.ts`, its control in `Settings.tsx`, and the code that uses it. Read it with `preferences()` or `usePreferences()`. The main process refuses any value that isn't in `CHOICES`.
+
+**Adding a board drawing** takes an entry in `src/renderer/src/boardPins.ts`. Check its numbers against `pins_arduino.h` in the board's package.
 
 **Tests**
 - Every feature and bug fix gets a test that uses the real app through `tests/launch.mjs`.
