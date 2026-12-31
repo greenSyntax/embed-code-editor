@@ -9,6 +9,7 @@ import {
   removePackage, removeSource, setBoardOption, targetBoard
 } from './boards'
 import { emptySketch, uploadSketch, verifySketch } from './build'
+import { closePiFiles, createPiFile, deletePiFile, listPiFiles, readPiFile, renamePiFile, writePiFile } from './piFiles'
 import { checkPython } from './python'
 import { isBuilding, oneAtATime, stopBuild } from './runner'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
@@ -130,6 +131,7 @@ function createWindow(): void {
     stopWatchingDevices()
     stopLanguage()
     closeTerminal()
+    closePiFiles()
     void closeSerial()
     window = null
     sketchRoot = null
@@ -632,8 +634,49 @@ function registerIpc(): void {
   })
   ipcMain.handle('pi:remove', (event, id: unknown) => {
     assertTrusted(event)
+    closePiFiles()
     return removePi(String(id))
   })
+  ipcMain.handle('pi:files', (event, id: unknown, folder: unknown) => {
+    assertTrusted(event)
+    return listPiFiles(String(id), String(folder))
+  })
+  ipcMain.handle('pi:read', (event, id: unknown, path: unknown) => {
+    assertTrusted(event)
+    return readPiFile(String(id), String(path))
+  })
+  ipcMain.handle('pi:write', (event, id: unknown, path: unknown, text: unknown) => {
+    assertTrusted(event)
+    if (typeof text !== 'string') throw new Error('Nothing to save.')
+    return writePiFile(String(id), String(path), text)
+  })
+  ipcMain.handle('pi:create', (event, id: unknown, folder: unknown, name: unknown, kind: unknown) => {
+    assertTrusted(event)
+    return createPiFile(String(id), String(folder), String(name), kind === 'folder' ? 'folder' : 'file')
+  })
+  ipcMain.handle('pi:rename', (event, id: unknown, path: unknown, name: unknown) => {
+    assertTrusted(event)
+    return renamePiFile(String(id), String(path), String(name))
+  })
+  ipcMain.handle('pi:delete', async (event, id: unknown, path: unknown): Promise<boolean> => {
+    const { response } = await dialog.showMessageBox(assertTrusted(event), {
+      type: 'warning',
+      message: `Delete ${String(path)} from the Raspberry Pi?`,
+      detail: "This can't be undone.",
+      buttons: ['Delete', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1
+    })
+    if (response !== 0) return false
+    await deletePiFile(String(id), String(path))
+    return true
+  })
+  ipcMain.handle('pi:menu', (event, path: unknown, folder: unknown): Promise<FolderAction | null> =>
+    showMenu<FolderAction>(assertTrusted(event), (choose) => [
+      ...(folder === true ? [{ label: 'New File', click: choose('file') }, { label: 'New Folder', click: choose('folder') }] : []),
+      ...(folder === true && path !== '' ? [{ type: 'separator' as const }] : []),
+      ...(path !== '' ? [{ label: 'Rename', click: choose('rename') }, { label: 'Delete', click: choose('delete') }] : [])
+    ]))
   ipcMain.handle('pi:run', (event) => {
     const target = assertTrusted(event)
     const send = (channel: string, text?: string): void => {

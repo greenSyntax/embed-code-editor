@@ -6,7 +6,7 @@
 
 A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries. It can also run Python projects on a Raspberry Pi over Wi-Fi.
 
-> **Early development.** You can write, compile and upload sketches today. Uploading has been tested with an Arduino Uno. ESP32, ESP8266 and Raspberry Pi Pico sketches compile, but uploading to them hasn't been tested on real boards yet. Running Python has been tested with a simulated Raspberry Pi, not a real one.
+> **Early development.** You can write, compile and upload sketches today. Uploading has been tested with an Arduino Uno. ESP32, ESP8266 and Raspberry Pi Pico sketches compile, but uploading to them hasn't been tested on real boards yet. Running Python has been tested with a simulated Raspberry Pi, not a real one. Only connecting has been tried on a real Pi 4.
 
 ![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
 
@@ -21,6 +21,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Flush:** clear the board without changing your code. Arduino AVR boards lose the program and EEPROM, ESP boards lose everything in flash, and a Pico loses the program but keeps stored files
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
+- **Files on the Raspberry Pi:** browse its home folder in File Explorer, and open, edit, save, add, rename and delete files there
 - **Terminal:** your own shell in the sketch's folder, next to Output and Problems (⌃`)
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Board options:** change settings such as flash size, partitions or processor for the chosen board

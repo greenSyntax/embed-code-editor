@@ -4,6 +4,7 @@ import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js'
 import { conf as pythonConf, language as python } from 'monaco-editor/languages/definitions/python/python.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
+import { fromPiTab } from '../../shared/pi'
 import { followModel } from './language'
 import { onPreferences, preferences } from './preferences'
 import { syntax } from './syntax'
@@ -135,7 +136,8 @@ export const languageOf = (path: string): string => (isSource(path) ? 'arduino' 
 
 export function createModel(path: string, text: string): editor.ITextModel {
   const model = editor.createModel(text, languageOf(path))
-  if (!isSource(path) && !isPython(path)) return model
+  // The language server reads only the sketch or project on this computer.
+  if (fromPiTab(path) || (!isSource(path) && !isPython(path))) return model
   followModel(model, path)
   return model
 }

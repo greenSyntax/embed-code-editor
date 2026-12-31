@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { timingSafeEqual } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import ssh2 from 'ssh2'
 
 const { Server, utils } = ssh2
+const SFTP = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server'].find((path) => existsSync(path))
 const same = (a, b) => a.length === b.length && timingSafeEqual(a, b)
 
 /** Stands in for a Raspberry Pi: a real SSH server on this computer, with a home folder of its own. */
@@ -31,7 +33,17 @@ export async function fakePi(home, { user = 'pi', password = 'berry', port = 0 }
       if (key && (!context.signature || key.verify(context.blob, context.signature, context.hashAlgo) === true)) context.accept()
       else context.reject()
     })
-    client.on('session', (accept) => accept().on('exec', (acceptExec, _reject, { command }) => {
+    client.on('session', (accept) => accept().on('subsystem', (acceptIt, reject, { name }) => {
+      if (name !== 'sftp') return reject()
+      // The same program that a real Pi uses. It starts in the home folder.
+      const channel = acceptIt()
+      const program = spawn(SFTP, [], { cwd: home, env: { HOME: home } })
+      programs.add(program)
+      program.stdin.on('error', () => {})
+      channel.pipe(program.stdin)
+      program.stdout.on('data', (data) => channel.writable && channel.write(data))
+      program.on('close', () => { programs.delete(program); if (channel.writable) channel.end() })
+    }).on('exec', (acceptExec, _reject, { command }) => {
       const channel = acceptExec()
       const program = spawn('/bin/sh', ['-c', command.replace('/proc/device-tree/model', model)], { env: { HOME: home, PATH: process.env.PATH } })
       programs.add(program)

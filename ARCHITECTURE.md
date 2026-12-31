@@ -51,6 +51,7 @@ flowchart TD
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
 | `settings.ts` | The chosen board, changed board options, added package addresses, added Raspberry Pis and what was changed in Settings, saved in `settings.json` |
+| `piFiles.ts` | Reads and changes files on a Raspberry Pi |
 | `python.ts` | Checks Python with Pyright, and holds its settings |
 | `terminal.ts` | Runs the person's shell for the console's Terminal |
 | `storage.ts` | Measures the space board packages and downloads use, and clears the downloads |
@@ -69,6 +70,7 @@ flowchart TD
 | `Visualization.tsx` | Draws the chosen board and the variables on its pins |
 | `boardPins.ts`, `BoardArt.tsx` | The pins of each board that has a drawing, and the drawing itself |
 | `pinUses.ts`, `pythonPins.ts` | Find which variable uses which pin, in Arduino code and in Python |
+| `PiFiles.tsx` | File Explorer, with the chosen Pi's files |
 | `Pis.tsx` | The list of Raspberry Pis in Devices, and the form that adds one |
 | `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
@@ -113,6 +115,12 @@ If one board is connected, it is used automatically. A USB device that isn't rec
 The monitor connects by itself when its tab is opened, unless the person pressed Disconnect. After an upload, the tab opens if the sketch calls `Serial.begin`.
 
 arduino-cli doesn't report when a port has opened. The app shows "Connected" when the first text arrives, or after 1.5 seconds without an error.
+
+### Files on a Raspberry Pi
+
+File Explorer, in the left bar, shows the home folder of the Pi chosen in Devices. `piFiles.ts` reads and changes it over SFTP, on one connection that closes after five minutes without use and opens again when needed. Folders are read when they are opened.
+
+A file opens in a normal tab, named `pi:<id>/<path>` inside the app so it can't be mixed up with one in the sketch. Saving writes straight to the Pi. Builds and Run don't save or use these files, and the language server doesn't read them. Hidden files are left out, and paths can't leave the home folder, except through a link that is already there. A Pi has no Trash, so deleting asks first and only takes files and empty folders.
 
 ### Terminal
 

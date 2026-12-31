@@ -50,6 +50,7 @@ npm test            # Build, then run all tests
 - Never save, log or send back a password or the person's own SSH keys. Never send anything to a Pi whose fingerprint has changed.
 - A program on the Pi must stop when the connection closes. Test changes with `fake-pi.mjs`.
 - A Pico is a board, not one of these.
+- Tabs of files on a Pi are named `pi:<id>/<path>`. Check with `fromPiTab()` before treating a tab's path as one in the sketch.
 - `assets/python/gpiozero.pyi` describes gpiozero for suggestions. Check changes against the real library.
 - Pyright ignores full paths in its settings file. Give it paths relative to that file.
 

@@ -89,6 +89,7 @@ test("adds a Pi without a password, with the person's own SSH key", async () => 
   await toast('Connected to Raspberry Pi Zero W')
   assert.equal((await readFile(join(temp, 'asked.txt'), 'utf8')).trim(), `-G -l pi -p ${pi.port} -- 127.0.0.1`)
   // Removing it takes away only the app's own key.
+  await button('Devices').click()
   await button('Remove Raspberry Pi Zero W Rev 1.1').click()
   await toast('removed')
   assert.equal(await readFile(join(home, '.ssh', 'authorized_keys'), 'utf8'), `${key.public}\n`)

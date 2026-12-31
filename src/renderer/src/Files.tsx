@@ -29,7 +29,8 @@ interface Props {
   onFolderMenu: (path: string) => void
 }
 
-function NameBox({ label, value, usual = '', example, onChange, onDone, onCancel }: {
+/** The box for a new name. Enter accepts it and Escape cancels. */
+export function NameBox({ label, value, usual = '', example, onChange, onDone, onCancel }: {
   label: string; value: string; usual?: string; example?: string
   onChange: (text: string) => void; onDone: () => void; onCancel: () => void
 }): React.JSX.Element {

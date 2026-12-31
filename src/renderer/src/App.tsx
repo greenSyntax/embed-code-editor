@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, FolderTree, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
 } from '../../shared/api'
-import type { PisState } from '../../shared/pi'
+import { fromPiTab, type PisState } from '../../shared/pi'
 import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
@@ -16,6 +16,7 @@ import { fileName, Files, type NewName, type Renaming } from './Files'
 import { Libraries } from './Libraries'
 import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
+import { PiFiles } from './PiFiles'
 import { Pis } from './Pis'
 import { PI_BOARD } from './boardPins'
 import { preferences, usePreferences } from './preferences'
@@ -34,11 +35,12 @@ interface Tab {
   view: editor.ICodeEditorViewState | null
 }
 
-type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'pins' | 'debugger'
+type Panel = 'sketch' | 'devices' | 'explorer' | 'boards' | 'libraries' | 'pins' | 'debugger'
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
   { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
+  { id: 'explorer', label: 'File Explorer', icon: FolderTree, empty: '' },
   { id: 'boards', label: 'Boards', icon: Cpu, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
   { id: 'pins', label: 'Visualization', icon: FileChartLine, empty: '' },
@@ -63,6 +65,11 @@ function statusText({ status, upload, flushed, wrongBoard, program }: BuildResul
   return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
 }
 
+/** A tab's name in text. Files on a Pi say so. */
+const tabName = (path: string): string => {
+  const onPi = fromPiTab(path)
+  return onPi ? `${onPi.path} on the Raspberry Pi` : path
+}
 const isUnsaved = (tab: Tab): boolean => tab.model.getAlternativeVersionId() !== tab.savedVersion
 
 /** Electron prefixes errors from the main process; show only the part meant for people. */
@@ -208,7 +215,8 @@ export function App(): React.JSX.Element {
   const open = useCallback(
     async (path: string) => {
       if (!tabs.current.has(path)) {
-        const text = await window.embed.readFile(path)
+        const onPi = fromPiTab(path)
+        const text = await (onPi ? window.embed.readPiFile(onPi.id, onPi.path) : window.embed.readFile(path))
         // A second click may have opened it while the file was loading.
         if (!tabs.current.has(path)) {
           const model = createModel(path, text)
@@ -231,12 +239,16 @@ export function App(): React.JSX.Element {
       const tab = tabs.current.get(path)
       if (!tab || !isUnsaved(tab)) return
       const version = tab.model.getAlternativeVersionId()
-      await window.embed.writeFile(path, tab.model.getValue())
+      const onPi = fromPiTab(path)
+      await (onPi ? window.embed.writePiFile(onPi.id, onPi.path, tab.model.getValue()) : window.embed.writeFile(path, tab.model.getValue()))
       tab.savedVersion = version
       refresh()
     },
     [refresh]
   )
+
+  /** Open files of the sketch or project, without those on a Pi. */
+  const ownTabs = (): string[] => [...tabs.current.keys()].filter((path) => !fromPiTab(path))
 
   /** Offers to save each unsaved file. Returns false if the person cancels. */
   const settle = useCallback(
@@ -244,7 +256,7 @@ export function App(): React.JSX.Element {
       for (const path of list) {
         const tab = tabs.current.get(path)
         if (!tab || !isUnsaved(tab)) continue
-        const choice = await window.embed.askUnsaved(path)
+        const choice = await window.embed.askUnsaved(tabName(path))
         if (choice === 'cancel') return false
         if (choice === 'save') await save(path)
       }
@@ -379,7 +391,7 @@ export function App(): React.JSX.Element {
     // The compiler reads from disk, so save first.
     let saved = flush
     if (!flush) await run(async () => {
-      for (const path of [...tabs.current.keys()]) await save(path)
+      for (const path of ownTabs()) await save(path)
       saved = true
     })
     if (!saved) return
@@ -426,7 +438,7 @@ export function App(): React.JSX.Element {
     }
     let saved = false
     await run(async () => {
-      for (const path of [...tabs.current.keys()]) await save(path)
+      for (const path of ownTabs()) await save(path)
       saved = true
     })
     if (!saved) return
@@ -612,6 +624,15 @@ export function App(): React.JSX.Element {
       setActive(after)
     }
   }
+  const movePiTabs = (before: string, after: string): void => {
+    for (const path of [...tabs.current.keys()]) {
+      if (path === before || path.startsWith(`${before}/`)) moveTab(path, after + path.slice(before.length))
+    }
+    refresh()
+  }
+  const dropPiTabs = (gone: string): void => {
+    for (const path of [...tabs.current.keys()]) if (path === gone || path.startsWith(`${gone}/`)) drop(path)
+  }
   const renameSketch = (text: string | null): void => {
     const name = text?.trim()
     if (!sketch || !name || name === sketch.name) {
@@ -705,6 +726,13 @@ export function App(): React.JSX.Element {
     })
   }
 
+  const piList = (
+    <Pis
+      state={pis} python={python} onChange={setPis} onError={showError} onSuccess={showSuccess}
+      onNewProject={() => void switchSketch(() => window.embed.newSketch('python'))}
+      onConnected={() => openPanel('explorer')}
+    />
+  )
   const matches = sketch?.files.filter((path) => path.toLowerCase().includes(query.toLowerCase())) ?? []
   const connected = ports.devices.filter((device) => device.usb && device.connected).length
   const info = PANELS.find((item) => item.id === panel)!
@@ -795,9 +823,20 @@ export function App(): React.JSX.Element {
         {panel === 'pins' && sketch && !python && !boards && <p className="empty loading">Loading boards <LoaderCircle className="spin" size={14} aria-hidden /></p>}
         {panel === 'pins' && sketch && (python || boards) && <Visualization python={python} board={python ? { ...PI_BOARD, name: pi?.name ?? PI_BOARD.name } : boards!.board} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
         {panel === 'pins' && !sketch && <p className="empty">Open or create a sketch to see which pins it uses.</p>}
-        {panel === 'devices' && python && <Pis state={pis} onChange={setPis} onError={showError} onSuccess={showSuccess} />}
+        {panel === 'explorer' && (pi ? (
+          <PiFiles
+            key={pi.id} pi={pi} active={active} onError={showError} onSuccess={showSuccess}
+            onOpen={(tab) => void run(() => open(tab))} onMoved={movePiTabs} onDeleted={dropPiTabs}
+          />
+        ) : (
+          <div className="pis">
+            <p className="empty">Connect a Raspberry Pi to see its files here.</p>
+            <button className="small add" onClick={() => openPanel('devices')}>Open Devices</button>
+          </div>
+        ))}
+        {panel === 'devices' && python && piList}
         {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} detecting={detecting} onDetect={(device) => void detect(device)} />}
-        {panel === 'devices' && !python && <Pis state={pis} onChange={setPis} onError={showError} onSuccess={showSuccess} />}
+        {panel === 'devices' && !python && piList}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
         {panel === 'sketch' && sketch && (
           <>
@@ -881,11 +920,11 @@ export function App(): React.JSX.Element {
         <div className="tabs">
           {paths.map((path) => (
             <div key={path} className="tab" data-active={path === active}>
-              <button aria-current={path === active} title={path} onClick={() => show(path)}>
-                <File size={14} aria-hidden /> {path}
+              <button aria-current={path === active} title={tabName(path)} onClick={() => show(path)}>
+                {fromPiTab(path) ? <Server size={14} aria-hidden /> : <File size={14} aria-hidden />} {fromPiTab(path)?.path ?? path}
                 {unsaved.includes(path) && <i className="dot" role="img" aria-label="Unsaved changes" />}
               </button>
-              <button className="icon" aria-label={`Close ${path}`} onClick={() => void closeTab(path)}>
+              <button className="icon" aria-label={`Close ${tabName(path)}`} onClick={() => void closeTab(path)}>
                 <X size={14} />
               </button>
             </div>

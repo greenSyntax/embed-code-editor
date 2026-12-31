@@ -4,13 +4,19 @@ import type { PisState } from '../../shared/pi'
 
 interface Props {
   state: PisState
+  /** Whether a Python project is open, which is what Run starts on the Pi. */
+  python: boolean
+  onNewProject: () => void
+  /** Called after a new Pi is added. */
+  onConnected: () => void
   onChange: (state: PisState) => void
   onError: (problem: unknown) => void
   onSuccess: (text: string) => void
 }
 
 /** The Raspberry Pis that run Python projects, and the form that adds one. */
-export function Pis({ state, onChange, onError, onSuccess }: Props): React.JSX.Element {
+export function Pis({ state, python, onNewProject, onConnected, onChange, onError, onSuccess }: Props): React.JSX.Element {
+  const chosen = state.pis.find((pi) => pi.id === state.chosen)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [host, setHost] = useState('raspberrypi.local')
@@ -37,6 +43,7 @@ export function Pis({ state, onChange, onError, onSuccess }: Props): React.JSX.E
     setPassword('')
     if (!next) return
     setAdding(false)
+    onConnected()
     onSuccess(`Connected to ${next.pis.find((pi) => pi.id === next.chosen)!.name}`)
   }
 
@@ -77,6 +84,12 @@ export function Pis({ state, onChange, onError, onSuccess }: Props): React.JSX.E
         <>
           {!state.pis.length && <p className="empty">Runs Python projects on a Pi Zero W, 3, 4, 5 or similar.</p>}
           <button className="small add" onClick={() => setAdding(true)}>Add Raspberry Pi</button>
+        </>
+      )}
+      {chosen && !python && !adding && (
+        <>
+          <p className="empty">Run starts a Python project on this Pi. A sketch is for a board.</p>
+          <button className="small add" onClick={onNewProject}>New Python project</button>
         </>
       )}
     </section>

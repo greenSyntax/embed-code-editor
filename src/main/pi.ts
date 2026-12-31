@@ -181,6 +181,13 @@ export async function addPi(host: string, user: string, password: string): Promi
   return pisState()
 }
 
+/** Connects to a Pi from the list with this app's key. */
+export async function connectSaved(id: string): Promise<{ client: Client }> {
+  const pi = saved().find((item) => item.id === id)
+  if (!pi) throw new Error('That Raspberry Pi is no longer in the list.')
+  return connect(pi, { privateKey: keys().private })
+}
+
 export function choosePi(id: string): PisState {
   if (!saved().some((pi) => pi.id === id)) throw new Error('That Raspberry Pi is no longer in the list.')
   saveSettings({ pi: id })

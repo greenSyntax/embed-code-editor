@@ -93,6 +93,13 @@ const api: EmbedApi = {
   addPi: (host, user, password) => ipcRenderer.invoke('pi:add', host, user, password),
   choosePi: (id) => ipcRenderer.invoke('pi:choose', id),
   removePi: (id) => ipcRenderer.invoke('pi:remove', id),
+  piFiles: (id, folder) => ipcRenderer.invoke('pi:files', id, folder),
+  readPiFile: (id, path) => ipcRenderer.invoke('pi:read', id, path),
+  writePiFile: (id, path, text) => ipcRenderer.invoke('pi:write', id, path, text),
+  createPiFile: (id, folder, name, kind) => ipcRenderer.invoke('pi:create', id, folder, name, kind),
+  renamePiFile: (id, path, name) => ipcRenderer.invoke('pi:rename', id, path, name),
+  deletePiFile: (id, path) => ipcRenderer.invoke('pi:delete', id, path),
+  piMenu: (path, folder) => ipcRenderer.invoke('pi:menu', path, folder),
   runOnPi: () => ipcRenderer.invoke('pi:run'),
   onProgramStarted: (listener) => {
     const handler = (): void => listener()

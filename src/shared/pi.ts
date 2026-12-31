@@ -12,3 +12,16 @@ export interface PisState {
   /** The ID of the one that runs programs, or null. */
   chosen: string | null
 }
+
+/** A file or folder on a Raspberry Pi. */
+export interface PiFile {
+  name: string
+  folder: boolean
+}
+
+/** Tabs name a file on a Pi like this, so it can't be mixed up with one in the sketch. */
+export const piTab = (id: string, path: string): string => `pi:${id}/${path}`
+export function fromPiTab(tab: string): { id: string; path: string } | null {
+  const [, id, path] = /^pi:([^/]+)\/(.+)$/.exec(tab) ?? []
+  return id && path ? { id, path } : null
+}

@@ -1,4 +1,4 @@
-import type { PisState } from './pi'
+import type { PiFile, PisState } from './pi'
 import type { Preferences } from './preferences'
 
 /** Arduino sketches run on boards. Python projects run on a Raspberry Pi. */
@@ -294,6 +294,16 @@ export interface EmbedApi {
   addPi(host: string, user: string, password: string): Promise<PisState>
   choosePi(id: string): Promise<PisState>
   removePi(id: string): Promise<PisState>
+  /** What is in a folder on the Pi. Paths are relative to the home folder, which is "". */
+  piFiles(id: string, folder: string): Promise<PiFile[]>
+  readPiFile(id: string, path: string): Promise<string>
+  writePiFile(id: string, path: string, text: string): Promise<void>
+  createPiFile(id: string, folder: string, name: string, kind: NewItem): Promise<void>
+  renamePiFile(id: string, path: string, name: string): Promise<void>
+  /** Asks first, because the Pi has no Trash. Gives false if the person cancels. */
+  deletePiFile(id: string, path: string): Promise<boolean>
+  /** Shows the menu for a file or folder on the Pi and gives the choice, or null. */
+  piMenu(path: string, folder: boolean): Promise<FolderAction | null>
   /** Sends the Python project to the chosen Pi and runs it. Resolves when the program ends. */
   runOnPi(): Promise<BuildResult>
   /** Called when the program on the Pi starts. */
