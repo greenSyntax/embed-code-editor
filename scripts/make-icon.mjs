@@ -1,4 +1,4 @@
-// Draws build/icon.png, the 1024px app icon, from Assets/Images/app_icon_colored.png.
+// Draws build/icon.png, the 1024px app icon, from assets/Images/app_icon_colored.png.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 
 const project = resolve(import.meta.dirname, '..')
-const source = await readFile(join(project, 'Assets', 'Images', 'app_icon_colored.png'), 'base64')
+const source = await readFile(join(project, 'assets', 'Images', 'app_icon_colored.png'), 'base64')
 const temp = await mkdtemp(join(tmpdir(), 'embed-icon-'))
 await writeFile(join(temp, 'main.js'), "const { app, BrowserWindow } = require('electron'); app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('about:blank'))")
 const app = await _electron.launch({

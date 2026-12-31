@@ -45,7 +45,7 @@ npm test            # Build, then run all tests
 
 **Interface**
 - Icons: `lucide-react` only.
-- Fonts: Fira Code for code, Open Sans for everything else, both from `Assets/`.
+- Fonts: Fira Code for code, Open Sans for everything else, both from `assets/`.
 - Colors: syntax colors only in `syntax.ts`, shared colors as variables at the top of `styles.css`.
 - Keep the look minimal. Separate areas with slight differences in shade. Use lines rarely and keep them faint (`--divider`).
 - Toast icons have no background.

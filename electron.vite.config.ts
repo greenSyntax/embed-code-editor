@@ -30,7 +30,7 @@ export default defineConfig({
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].js' } } } },
   renderer: {
     plugins: [react(), contentPolicy],
-    // Fonts live in /Assets, outside the renderer root.
+    // Fonts live in /assets, outside the renderer root.
     server: { fs: { allow: [resolve(__dirname)] } },
     build: { chunkSizeWarningLimit: 6000 }
   }

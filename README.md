@@ -54,7 +54,7 @@ softwareupdate --install-rosetta
 | `npm run dev` | Runs the app and reloads it as you edit |
 | `npm run build` | Checks types and builds the app into `out/` |
 | `npm test` | Builds the app and runs the tests. Needs `npm run setup` first, and Python 3 |
-| `npm run icon` | Redraws the app icon from `Assets/Images` |
+| `npm run icon` | Redraws the app icon from `assets/Images` |
 
 ## Project layout
 
