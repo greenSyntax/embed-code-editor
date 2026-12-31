@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { launch } from './launch.mjs'
 
+const SHARED = join(import.meta.dirname, '..', '.arduino', 'data')
+/** Boards from packages that may not be installed. Only their names matter here, because nothing is compiled. */
+const BOARDS = {
+  esp8266: 'nodemcuv2.name=NodeMCU 1.0 (ESP-12E Module)',
+  esp32: 'esp32.name=ESP32 Dev Module',
+  rp2040: 'rpipico.name=Raspberry Pi Pico'
+}
 const CODE = `#include "motor.h"
 #include <SoftwareSerial.h>
 #define BUTTON_PIN 2
@@ -56,7 +63,16 @@ before(async () => {
   await writeFile(join(root, 'Blink.ino'), CODE)
   // Never opened in a tab, and still read.
   await writeFile(join(root, 'motor.h'), '#pragma once\nconst int motorPin = 9;\n')
-  ;({ app, page } = await launch(temp, root))
+  const data = join(temp, 'arduino', 'data')
+  for (const [name, boards] of Object.entries(BOARDS)) {
+    const platform = join(data, 'packages', name, 'hardware', name, '1.0.0')
+    await mkdir(platform, { recursive: true })
+    await writeFile(join(platform, 'boards.txt'), `${boards}\n${boards.split('.')[0]}.build.core=${name}\n`)
+    await writeFile(join(platform, 'platform.txt'), `name=${name}\nversion=1.0.0\n`)
+  }
+  for (const name of await readdir(SHARED)) if (name !== 'packages') await symlink(join(SHARED, name), join(data, name))
+  await symlink(join(SHARED, 'packages', 'arduino'), join(data, 'packages', 'arduino'))
+  ;({ app, page } = await launch(temp, root, { EMBED_ARDUINO_DATA: join(temp, 'arduino') }))
   await button('Arduino Uno').waitFor()
 })
 
