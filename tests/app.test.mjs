@@ -276,7 +276,15 @@ test('edits and saves a file', async () => {
 })
 
 test('creates a file and refuses a bad name', async () => {
-  await page.getByLabel('New file', { exact: true }).click()
+  // Stands in for a person using the native menu.
+  await app.evaluate(({ Menu }) => {
+    const popup = Menu.prototype.popup
+    Menu.prototype.popup = function () {
+      Menu.prototype.popup = popup
+      this.items.find((item) => item.label === 'New File').click()
+    }
+  })
+  await page.getByLabel('New file or folder', { exact: true }).click()
   await page.getByLabel('New file name').fill('../bad.h')
   await page.keyboard.press('Enter')
   await page.locator('.error', { hasText: 'Use a name like' }).waitFor()

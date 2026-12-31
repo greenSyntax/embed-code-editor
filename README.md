@@ -14,7 +14,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 
 ## What works
 
-- **Editor:** create, open and rename sketches, right-click a file to rename or delete it, edit in tabs, search files, and Arduino/C++ syntax colors
+- **Editor:** create, open and rename sketches, add files of any type and folders with the + button, right-click one to rename or delete it, edit in tabs, search files, and Arduino/C++ syntax colors
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch without a board (⌘R), jump to errors, and see flash and RAM use
 - **Run:** verify and upload with one button, and see the current step

@@ -115,6 +115,13 @@ kbd { padding: 1px 6px; border-radius: 4px; background: rgb(from var(--ink) r g 
 .file svg { flex: none; }
 .file:hover, .file[data-menu='true'] { background: rgb(from var(--ink) r g b / 0.07); }
 .file[aria-current='true'] { background: rgb(from var(--ink) r g b / 0.15); }
+.sidebar .inside { margin-left: 14px; padding: 0; }
+.folder { display: flex; align-items: center; border-radius: 6px; }
+.folder:hover, .folder[data-menu='true'] { background: rgb(from var(--ink) r g b / 0.07); }
+.folder .file { flex: 1; min-width: 0; padding: 0 4px 0 2px; gap: 5px; background: none; }
+.folder .file[aria-expanded='false'] svg:first-child { transform: rotate(-90deg); }
+.folder .icon { flex: none; width: 26px; height: 26px; opacity: 0; }
+.folder:is(:hover, :focus-within) .icon { opacity: 1; }
 .new-file { width: 100%; height: 30px; padding: 0 10px; border: 1px solid var(--focus); border-radius: 6px; background: var(--well); outline: 0; user-select: text; }
 .empty { padding: 8px 16px; color: var(--soft); }
 .icon { width: 26px; height: 26px; flex: none; justify-content: center; border-radius: 6px; }

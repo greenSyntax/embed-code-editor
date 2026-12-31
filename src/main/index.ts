@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
 import { CONTACT_EMAIL } from '../shared/api'
-import type { Board, BoardOption, BoardsState, BuildResult, FileAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
+import type { Board, BoardOption, BoardsState, BuildResult, FileAction, FolderAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardOptions, boardsState, boardToErase, chooseBoard, installPackage, refreshBoards,
   removePackage, removeSource, setBoardOption, targetBoard
@@ -23,7 +23,7 @@ import {
 import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
-import { canDelete, createFile, createSketch, deleteFile, gitBranch, loadSketch, readSketchFile, renameFile, renameSketch, writeSketchFile } from './sketch'
+import { canDelete, canDeleteFolder, createFile, createFolder, createSketch, deleteFile, deleteFolder, gitBranch, loadSketch, readSketchFile, renameFile, renameFolder, renameSketch, writeSketchFile } from './sketch'
 import { changePreferences, preferences } from './settings'
 import { clearDownloads, downloadsSize, packagesSize } from './storage'
 
@@ -150,7 +150,7 @@ function buildMenu(): void {
       else createWindow()
     }
   })
-  const openSettings = command('Settings…', 'CmdOrCtrl+,', 'settings')
+  const openSettings = command('Settings', 'CmdOrCtrl+,', 'settings')
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{
       role: 'appMenu' as const,
@@ -171,8 +171,8 @@ function buildMenu(): void {
     {
       label: 'File',
       submenu: [
-        command('New Sketch…', 'CmdOrCtrl+N', 'new-sketch'),
-        command('Open Sketch…', 'CmdOrCtrl+O', 'open-sketch'),
+        command('New Sketch', 'CmdOrCtrl+N', 'new-sketch'),
+        command('Open Sketch', 'CmdOrCtrl+O', 'open-sketch'),
         { type: 'separator' },
         command('Save', 'CmdOrCtrl+S', 'save'),
         command('Close Tab', 'CmdOrCtrl+W', 'close-tab'),
@@ -220,6 +220,13 @@ function remember(sketch: Sketch): Sketch {
   restartLanguage()
   return sketch
 }
+
+/** Shows a menu at the pointer and gives the choice, or null. */
+const showMenu = <T>(window: BrowserWindow, items: (choose: (choice: T) => () => void) => Electron.MenuItemConstructorOptions[]): Promise<T | null> =>
+  new Promise((resolve) => {
+    // Closing can be reported just before the click.
+    Menu.buildFromTemplate(items((choice) => () => resolve(choice))).popup({ window, callback: () => setTimeout(() => resolve(null), 300) })
+  })
 
 function registerIpc(): void {
   ipcMain.handle('sketch:current', (event) => {
@@ -272,25 +279,48 @@ function registerIpc(): void {
   ipcMain.handle('file:menu', async (event, path: unknown): Promise<FileAction | null> => {
     const target = assertTrusted(event)
     const enabled = await canDelete(openRoot(), String(path))
-    return new Promise((resolve) => {
-      const menu = Menu.buildFromTemplate([
-        { label: 'Rename…', click: () => resolve('rename') },
-        { type: 'separator' },
-        { label: 'Delete', enabled, toolTip: enabled ? '' : 'The sketch needs this file.', click: () => resolve('delete') }
-      ])
-      // Closing can be reported just before the click.
-      menu.popup({ window: target, callback: () => setTimeout(() => resolve(null), 300) })
-    })
+    return showMenu<FileAction>(target, (choose) => [
+      { label: 'Rename', click: choose('rename') },
+      { type: 'separator' },
+      { label: 'Delete', enabled, toolTip: enabled ? '' : 'The sketch needs this file.', click: choose('delete') }
+    ])
   })
   ipcMain.handle('sketch:branch', (event) => {
     assertTrusted(event)
     return sketchRoot ? gitBranch(sketchRoot) : null
   })
-  ipcMain.handle('file:create', async (event, path: unknown) => {
+  ipcMain.handle('file:create', async (event, folder: unknown, name: unknown) => {
     assertTrusted(event)
-    const sketch = await createFile(openRoot(), String(path))
+    const sketch = await createFile(openRoot(), String(folder), String(name))
     restartLanguage()
     return sketch
+  })
+  ipcMain.handle('folder:create', (event, folder: unknown, name: unknown) => {
+    assertTrusted(event)
+    return createFolder(openRoot(), String(folder), String(name))
+  })
+  ipcMain.handle('folder:rename', (event, path: unknown, name: unknown) => {
+    assertTrusted(event)
+    return changeFiles((root) => renameFolder(root, String(path), String(name)))
+  })
+  ipcMain.handle('folder:delete', (event, path: unknown) => {
+    assertTrusted(event)
+    return changeFiles((root) => deleteFolder(root, String(path), (folder) => shell.trashItem(folder)))
+  })
+  ipcMain.handle('folder:menu', async (event, path: unknown): Promise<FolderAction | null> => {
+    const target = assertTrusted(event)
+    const folder = String(path)
+    const enabled = await canDeleteFolder(openRoot(), folder)
+    return showMenu<FolderAction>(target, (choose) => [
+      { label: 'New File', click: choose('file') },
+      { label: 'New Markdown File', click: choose('markdown') },
+      { label: 'New Folder', click: choose('folder') },
+      ...(folder === '' ? [] : [
+        { type: 'separator' as const },
+        { label: 'Rename', click: choose('rename') },
+        { label: 'Delete', enabled, toolTip: enabled ? '' : 'The sketch needs this folder.', click: choose('delete') }
+      ])
+    ])
   })
   ipcMain.handle('file:read', (event, path: unknown) => {
     assertTrusted(event)

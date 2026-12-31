@@ -2,9 +2,7 @@ import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from 'nod
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Sketch } from '../shared/api'
 
-const SOURCE_EXTENSIONS = new Set([
-  '.ino', '.pde', '.h', '.hh', '.hpp', '.c', '.cc', '.cpp', '.cxx', '.s', '.md', '.txt', '.json', '.csv'
-])
+const CODE_EXTENSIONS = new Set(['.ino', '.pde', '.h', '.hh', '.hpp', '.c', '.cc', '.cpp', '.cxx', '.s'])
 const SKIPPED_FOLDERS = new Set(['node_modules', 'build'])
 const MAX_FILES = 500
 const MAX_DEPTH = 6
@@ -35,22 +33,29 @@ async function resolveInside(root: string, path: string): Promise<string> {
   return real
 }
 
-async function listFiles(root: string): Promise<string[]> {
+async function listAll(root: string): Promise<{ files: string[]; folders: string[] }> {
   const files: string[] = []
+  const folders: string[] = []
   const walk = async (folder: string, depth: number): Promise<void> => {
     const entries = await readdir(join(root, folder), { withFileTypes: true })
+    // Code first and folders last, so a folder full of pictures can't use up the limit before the code.
+    const rank = (entry: (typeof entries)[number]): number =>
+      entry.isDirectory() ? 2 : CODE_EXTENSIONS.has(extname(entry.name).toLowerCase()) ? 0 : 1
+    entries.sort((a, b) => rank(a) - rank(b))
     for (const entry of entries) {
       if (files.length >= MAX_FILES || entry.name.startsWith('.')) continue
       const path = folder ? `${folder}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (depth < MAX_DEPTH && !SKIPPED_FOLDERS.has(entry.name)) await walk(path, depth + 1)
-      } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+        if (depth >= MAX_DEPTH || SKIPPED_FOLDERS.has(entry.name)) continue
+        folders.push(path)
+        await walk(path, depth + 1)
+      } else if (entry.isFile()) {
         files.push(path)
       }
     }
   }
   await walk('', 0)
-  return files
+  return { files, folders: folders.sort((a, b) => a.localeCompare(b)) }
 }
 
 /** Loads a sketch from its folder or from any file directly inside it. */
@@ -58,7 +63,7 @@ export async function loadSketch(selected: string): Promise<Sketch> {
   const folder = (await stat(selected)).isDirectory() ? selected : dirname(selected)
   const root = await realpath(folder)
   const name = basename(root)
-  const files = await listFiles(root)
+  const { files, folders } = await listAll(root)
   const main = `${name}.ino`
   const rank = (path: string): number =>
     path === main ? 0 : path.includes('/') ? 3 : path.endsWith('.ino') ? 1 : 2
@@ -66,7 +71,7 @@ export async function loadSketch(selected: string): Promise<Sketch> {
   if (!files.some((path) => path.endsWith('.ino'))) {
     throw new Error(`"${name}" has no .ino file, so it isn't an Arduino sketch.`)
   }
-  return { name, root, files }
+  return { name, root, files, folders }
 }
 
 function assertSketchName(name: string): void {
@@ -112,9 +117,14 @@ export async function createSketch(folder: string): Promise<Sketch> {
 }
 
 function assertFileName(name: string): void {
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name) || !SOURCE_EXTENSIONS.has(extname(name).toLowerCase())) {
-    throw new Error('Use a name like sensor.cpp or sensor.h, with no spaces.')
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9_-]+$/.test(name)) {
+    throw new Error('Use a name like sensor.cpp or notes.md, with no spaces.')
   }
+}
+
+function assertFolderName(name: string): void {
+  if (!/^[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?$/.test(name)) throw new Error('Use a folder name like src, with no spaces.')
+  if (SKIPPED_FOLDERS.has(name.toLowerCase())) throw new Error(`"${name}" is used by build tools. Choose another name.`)
 }
 
 /** True for the sketch's main file, and for its only .ino file. Without those it isn't a sketch. */
@@ -123,7 +133,7 @@ const isNeeded = (root: string, path: string, files: string[]): boolean =>
 
 /** Accepts only files from the list, which leaves out links to places outside the sketch. */
 async function listedFile(root: string, path: string): Promise<{ file: string; needed: boolean }> {
-  const files = await listFiles(root)
+  const { files } = await listAll(root)
   if (!files.includes(path)) throw new Error(`"${path}" is no longer in the sketch.`)
   return { file: await resolveInside(root, path), needed: isNeeded(root, path, files) }
 }
@@ -149,20 +159,56 @@ export async function deleteFile(root: string, path: string, trash: (file: strin
   return loadSketch(root)
 }
 
-export async function createFile(root: string, path: string): Promise<Sketch> {
-  assertFileName(path)
-  await writeFile(await resolveInside(root, path), '', { flag: 'wx' }).catch(
-    (error: NodeJS.ErrnoException) => {
-      throw error.code === 'EEXIST' ? new Error(`"${path}" already exists.`) : error
-    }
-  )
+/** Accepts only folders from the list. An empty path is the sketch's own folder. */
+async function listedFolder(root: string, path: string): Promise<string> {
+  if (path === '') return root
+  if (!(await listAll(root)).folders.includes(path)) throw new Error(`"${path}" is no longer in the sketch.`)
+  return resolveInside(root, path)
+}
+
+const alreadyExists = (name: string) => (error: NodeJS.ErrnoException): never => {
+  throw error.code === 'EEXIST' ? new Error(`"${name}" already exists. Choose another name.`) : error
+}
+
+export async function createFile(root: string, folder: string, name: string): Promise<Sketch> {
+  assertFileName(name)
+  await writeFile(join(await listedFolder(root, folder), name), '', { flag: 'wx' }).catch(alreadyExists(name))
+  return loadSketch(root)
+}
+
+export async function createFolder(root: string, folder: string, name: string): Promise<Sketch> {
+  assertFolderName(name)
+  if (folder.split('/').length >= MAX_DEPTH) throw new Error('There are too many folders inside each other here.')
+  await mkdir(join(await listedFolder(root, folder), name)).catch(alreadyExists(name))
+  return loadSketch(root)
+}
+
+export async function renameFolder(root: string, path: string, name: string): Promise<Sketch> {
+  assertFolderName(name)
+  if (path === '') throw new Error('Rename the sketch instead.')
+  const folder = await listedFolder(root, path)
+  await renameSafely(folder, join(dirname(folder), name))
+  return loadSketch(root)
+}
+
+/** False for the sketch's own folder, and for one with the sketch's only .ino file. */
+export const canDeleteFolder = async (root: string, path: string): Promise<boolean> =>
+  path !== '' && (await listAll(root)).files.some((file) => file.endsWith('.ino') && !file.startsWith(`${path}/`))
+
+/** Moves a folder and everything in it to the Trash. */
+export async function deleteFolder(root: string, path: string, trash: (file: string) => Promise<void>): Promise<Sketch> {
+  if (!(await canDeleteFolder(root, path))) throw new Error("The sketch needs this folder, so it can't be deleted.")
+  await trash(await listedFolder(root, path))
   return loadSketch(root)
 }
 
 export async function readSketchFile(root: string, path: string): Promise<string> {
   const target = await resolveInside(root, path)
   if ((await stat(target)).size > MAX_FILE_BYTES) throw new Error(`"${path}" is too large to open.`)
-  return readFile(target, 'utf8')
+  const text = await readFile(target, 'utf8')
+  // Editing a picture or a program as text would damage it.
+  if (text.includes('\0')) throw new Error(`"${basename(path)}" isn't a text file, so it can't be opened here.`)
+  return text
 }
 
 export async function writeSketchFile(root: string, path: string, content: string): Promise<void> {

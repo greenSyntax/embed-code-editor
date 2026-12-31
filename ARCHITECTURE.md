@@ -35,7 +35,7 @@ flowchart TD
 | File | Responsibility |
 |---|---|
 | `index.ts` | The window, the menu, app start and exit, and every request from the interface |
-| `sketch.ts` | Opening, creating, renaming, deleting, reading and saving sketch files, and reading the Git branch |
+| `sketch.ts` | Opening, creating, renaming, deleting, reading and saving sketch files and folders, and reading the Git branch |
 | `build.ts` | Verify and Upload: runs one at a time, and turns the result into problems, memory use and advice |
 | `processes.ts` | Stops a program and everything it started |
 | `cli.ts` | Runs arduino-cli, reports progress, and allows only one board or library change at a time |
@@ -61,6 +61,7 @@ flowchart TD
 |---|---|
 | `App.tsx` | The layout, open tabs, saving, Verify, Upload, Run, and the console |
 | `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
+| `Files.tsx` | The sketch's files and folders, and the box for naming them |
 | `Visualization.tsx` | Draws the chosen board and the variables on its pins |
 | `boardPins.ts`, `BoardArt.tsx` | The pins of each board that has a drawing, and the drawing itself |
 | `pinUses.ts` | Finds which variable uses which pin in the code |

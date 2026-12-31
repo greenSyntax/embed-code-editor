@@ -11,6 +11,7 @@ import type {
 import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
+import { fileName, Files, type NewName, type Renaming } from './Files'
 import { Libraries } from './Libraries'
 import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
@@ -57,8 +58,6 @@ function statusText({ status, upload, flushed, wrongBoard }: BuildResult): strin
   return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
 }
 
-const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
-
 const isUnsaved = (tab: Tab): boolean => tab.model.getAlternativeVersionId() !== tab.savedVersion
 
 /** Electron prefixes errors from the main process; show only the part meant for people. */
@@ -76,9 +75,9 @@ export function App(): React.JSX.Element {
   const [panel, setPanel] = useState<Panel>('sketch')
   const [output, setOutput] = useState<(typeof OUTPUT_TABS)[number]>('Output')
   const [query, setQuery] = useState('')
-  const [newFile, setNewFile] = useState<string | null>(null)
+  const [adding, setAdding] = useState<NewName | null>(null)
   /** The file being renamed, and the name typed so far. */
-  const [renaming, setRenaming] = useState<{ path: string; name: string } | null>(null)
+  const [renaming, setRenaming] = useState<Renaming | null>(null)
   const [menuFile, setMenuFile] = useState<string | null>(null)
   /** The name being typed for the sketch, or null when it isn't being renamed. */
   const [newName, setNewName] = useState<string | null>(null)
@@ -263,7 +262,7 @@ export function App(): React.JSX.Element {
       setSketch(next)
       setPanel('sketch')
       setQuery('')
-      setNewFile(null)
+      setAdding(null)
       setNewName(null)
       setRenaming(null)
       if (next.files[0]) await open(next.files[0])
@@ -512,13 +511,16 @@ export function App(): React.JSX.Element {
 
   const showError = (problem: unknown): void => setError(problem === null ? null : messageOf(problem))
 
-  const addFile = (): void => {
-    const name = newFile?.trim()
-    if (!name) return setNewFile(null)
+  const addItem = (): void => {
+    if (!adding) return
+    const { folder, kind } = adding
+    let name = adding.name.trim()
+    if (!name) return setAdding(null)
+    if (kind === 'markdown' && !/\.(md|markdown)$/i.test(name)) name += '.md'
     void run(async () => {
-      setSketch(await window.embed.createFile(name))
-      setNewFile(null)
-      await open(name)
+      setSketch(await window.embed[kind === 'folder' ? 'createFolder' : 'createFile'](folder, name))
+      setAdding(null)
+      if (kind !== 'folder') await open(folder ? `${folder}/${name}` : name)
     })
   }
 
@@ -579,6 +581,45 @@ export function App(): React.JSX.Element {
       showFiles(next)
       setRenaming(null)
       showSuccess(`Renamed to ${name}`)
+    })
+  }
+  const inFolder = (folder: string): string[] => [...tabs.current.keys()].filter((path) => path.startsWith(`${folder}/`))
+  const renameFolder = (): void => {
+    if (!renaming) return
+    const { path } = renaming
+    const name = renaming.name.trim()
+    if (!name || name === fileName(path)) return setRenaming(null)
+    void run(async () => {
+      const after = path.slice(0, -fileName(path).length) + name
+      const next = await window.embed.renameFolder(path, name)
+      for (const file of inFolder(path)) moveTab(file, after + file.slice(path.length))
+      showFiles(next)
+      setRenaming(null)
+      showSuccess(`Renamed to ${name}`)
+    })
+  }
+  const rename = (): void => (renaming && sketch?.folders.includes(renaming.path) ? renameFolder() : renameFile())
+  /** The menu for a folder, or for the whole sketch when the path is empty. */
+  const openFolderMenu = async (path: string): Promise<void> => {
+    setMenuFile(path)
+    const action = await window.embed.folderMenu(path).catch(showError)
+    setMenuFile(null)
+    if (!action) return
+    if (action === 'rename') return setRenaming({ path, name: fileName(path) })
+    if (action !== 'delete') {
+      // The name box is part of the list, which a search replaces.
+      setQuery('')
+      setExpanded(true)
+      setRenaming(null)
+      return setAdding({ folder: path, kind: action, name: '' })
+    }
+    void run(async () => {
+      // The Trash gets the latest text, so nothing is lost.
+      for (const file of inFolder(path)) await save(file)
+      const next = await window.embed.deleteFolder(path)
+      for (const file of inFolder(path)) drop(file)
+      showFiles(next)
+      showSuccess(`Moved ${fileName(path)} to the Trash`)
     })
   }
   const openFileMenu = async (path: string): Promise<void> => {
@@ -695,63 +736,20 @@ export function App(): React.JSX.Element {
               <button className="section-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                 <ChevronDown size={15} aria-hidden /> Files
               </button>
-              <button className="icon" title="New file" aria-label="New file" onClick={() => { setExpanded(true); setNewFile('') }}>
+              <button className="icon" title="New file or folder" aria-label="New file or folder" onClick={() => void openFolderMenu('')}>
                 <Plus size={16} />
               </button>
             </div>
             {expanded && (
-              <ul>
-                {newFile !== null && (
-                  <li>
-                    <input
-                      className="new-file"
-                      autoFocus
-                      value={newFile}
-                      placeholder="sensor.cpp"
-                      aria-label="New file name"
-                      onChange={(event) => setNewFile(event.target.value)}
-                      onBlur={() => { if (!newFile.trim()) setNewFile(null) }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') addFile()
-                        if (event.key === 'Escape') setNewFile(null)
-                      }}
-                    />
-                  </li>
-                )}
-                {matches.map((path) => (
-                  <li key={path}>
-                    {renaming?.path === path ? (
-                      <input
-                        className="new-file"
-                        autoFocus
-                        value={renaming.name}
-                        aria-label="File name"
-                        // Selects the name without its ending, as Finder does.
-                        onFocus={({ target }) => target.setSelectionRange(0, target.value.lastIndexOf('.'))}
-                        onChange={(event) => setRenaming({ path, name: event.target.value })}
-                        onBlur={() => { if (!renaming.name.trim() || renaming.name === fileName(path)) setRenaming(null) }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') renameFile()
-                          if (event.key === 'Escape') setRenaming(null)
-                        }}
-                      />
-                    ) : (
-                      <button
-                        className="file"
-                        aria-current={path === active}
-                        data-menu={path === menuFile}
-                        title={path}
-                        onClick={() => void run(() => open(path))}
-                        onContextMenu={(event) => { event.preventDefault(); void openFileMenu(path) }}
-                      >
-                        <File size={15} strokeWidth={1.7} aria-hidden />
-                        <span>{path}</span>
-                      </button>
-                    )}
-                  </li>
-                ))}
-                {matches.length === 0 && <li className="empty">No files match.</li>}
-              </ul>
+              <Files
+                key={sketch.root}
+                sketch={sketch} query={query} matches={matches} active={active} menu={menuFile}
+                adding={adding} renaming={renaming} onAdding={setAdding} onRenaming={setRenaming}
+                onAdd={addItem} onRename={rename}
+                onOpen={(path) => void run(() => open(path))}
+                onFileMenu={(path) => void openFileMenu(path)}
+                onFolderMenu={(path) => void openFolderMenu(path)}
+              />
             )}
           </>
         )}

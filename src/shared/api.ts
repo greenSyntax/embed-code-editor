@@ -5,6 +5,8 @@ export interface Sketch {
   root: string
   /** Paths relative to root, using forward slashes. The main .ino file comes first. */
   files: string[]
+  /** Every folder in the sketch, the empty ones too. */
+  folders: string[]
 }
 
 export interface Board {
@@ -200,6 +202,8 @@ export type MenuCommand =
   | 'request-close'
 
 export type FileAction = 'rename' | 'delete'
+export type NewItem = 'file' | 'markdown' | 'folder'
+export type FolderAction = NewItem | FileAction
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
 
 export interface EmbedApi {
@@ -212,7 +216,14 @@ export interface EmbedApi {
   renameSketch(name: string): Promise<Sketch>
   /** The open sketch's Git branch, or null. */
   gitBranch(): Promise<string | null>
-  createFile(path: string): Promise<Sketch>
+  /** Folders are named by their path in the sketch. An empty path is the sketch itself. */
+  createFile(folder: string, name: string): Promise<Sketch>
+  createFolder(folder: string, name: string): Promise<Sketch>
+  renameFolder(path: string, name: string): Promise<Sketch>
+  /** Moves a folder and everything in it to the Trash. */
+  deleteFolder(path: string): Promise<Sketch>
+  /** Shows the menu for a folder, or for the sketch, and gives the choice, or null. */
+  folderMenu(path: string): Promise<FolderAction | null>
   /** Shows the right-click menu for a file and gives the choice, or null. */
   fileMenu(path: string): Promise<FileAction | null>
   renameFile(path: string, name: string): Promise<Sketch>
