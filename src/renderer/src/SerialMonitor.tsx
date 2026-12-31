@@ -139,22 +139,25 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
         ) : (
           <button className="small" onClick={() => attempt(window.embed.closeSerial)}><Unplug size={13} aria-hidden /> Disconnect</button>
         )}
-        <select
-          aria-label="Baud rate"
-          title="Speed. It must match Serial.begin in the sketch."
-          value={baud}
-          onChange={(event) => {
-            setBaud(event.target.value)
-            if (state.status !== 'off') connect(event.target.value)
-          }}
-        >
-          {BAUD_RATES.map((rate) => <option key={rate} value={rate}>{rate} baud</option>)}
-        </select>
-        <label className="field" title="Show only lines that start with this text">
+        <span className="select">
+          <select
+            aria-label="Baud rate"
+            title="Speed in baud. It must match Serial.begin in the sketch."
+            value={baud}
+            onChange={(event) => {
+              setBaud(event.target.value)
+              if (state.status !== 'off') connect(event.target.value)
+            }}
+          >
+            {BAUD_RATES.map((rate) => <option key={rate} value={rate}>{rate}</option>)}
+          </select>
+          <ChevronDown size={13} aria-hidden />
+        </span>
+        <label className="field" title="Show only lines that start with this text, such as [LOG]">
           <Filter size={13} aria-hidden />
           <input
             value={filter}
-            placeholder="Filter, such as [LOG]"
+            placeholder="Filter"
             aria-label="Filter lines by how they start"
             onChange={(event) => setFilter(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Escape') setFilter('') }}
@@ -172,12 +175,12 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
               if (event.key === 'Enter') step(event.shiftKey ? 1 : -1)
             }}
           />
-          {search && <small role="status">{found.length ? `${position < 0 ? '' : `${position + 1} of `}${found.length}` : 'None'}</small>}
+          {search && <small role="status">{found.length ? `${position < 0 ? '' : `${position + 1}/`}${found.length}` : 'None'}</small>}
         </label>
         {search && (
           <>
-            <button className="icon" title="Previous match" aria-label="Previous match" disabled={!found.length} onClick={() => step(-1)}><ChevronUp size={15} /></button>
-            <button className="icon" title="Next match" aria-label="Next match" disabled={!found.length} onClick={() => step(1)}><ChevronDown size={15} /></button>
+            <button className="icon step-match" title="Previous match" aria-label="Previous match" disabled={!found.length} onClick={() => step(-1)}><ChevronUp size={15} /></button>
+            <button className="icon step-match" title="Next match" aria-label="Next match" disabled={!found.length} onClick={() => step(1)}><ChevronDown size={15} /></button>
           </>
         )}
         <span className="serial-tools">
@@ -209,9 +212,12 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
         <label className="field wide">
           <input value={message} placeholder="Send a message to the board" aria-label="Message to send" onChange={(event) => setMessage(event.target.value)} />
         </label>
-        <select aria-label="Line ending" title="Added to the end of each message" value={ending} onChange={(event) => setEnding(event.target.value)}>
-          {Object.entries(LINE_ENDINGS).map(([value, name]) => <option key={name} value={value}>{name}</option>)}
-        </select>
+        <span className="select">
+          <select aria-label="Line ending" title="Added to the end of each message" value={ending} onChange={(event) => setEnding(event.target.value)}>
+            {Object.entries(LINE_ENDINGS).map(([value, name]) => <option key={name} value={value}>{name}</option>)}
+          </select>
+          <ChevronDown size={13} aria-hidden />
+        </span>
         <button className="icon" title="Send" aria-label="Send" disabled={state.status !== 'connected'}><SendHorizontal size={15} /></button>
         <span className="serial-status" role="status"><i className="light" data-on={state.status === 'connected'} aria-hidden /> {status}</span>
       </form>

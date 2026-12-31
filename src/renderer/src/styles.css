@@ -165,12 +165,18 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .problem small { display: block; color: var(--muted); font-size: 12px; }
 .place { flex: none; margin-left: auto; color: var(--muted); }
 
-.serial { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.serial { container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .serial-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 16px 6px; }
-.serial-bar select { height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--control); color: inherit; font: inherit; font-size: 12px; }
-.serial-bar .field { display: flex; flex: 0 1 170px; align-items: center; gap: 6px; min-width: 120px; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--muted); }
+.select { position: relative; display: flex; flex: none; align-items: center; }
+.select svg { position: absolute; right: 9px; color: var(--muted); pointer-events: none; }
+.serial-bar select { appearance: none; height: 26px; padding: 0 28px 0 10px; border: 0; border-radius: 6px; background: var(--control); color: inherit; font: inherit; font-size: 12px; }
+.serial-bar .field { display: flex; flex: 1 1 84px; align-items: center; gap: 6px; min-width: 84px; max-width: 240px; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--muted); }
 .serial-bar .field:focus-within { outline: 1px solid #8a92ff; }
-.serial-bar .field.wide { flex: 1 1 200px; }
+/* The match count needs room next to the text. */
+.serial-bar .field:has(small) { flex-grow: 8; }
+.serial-bar .field.wide { flex: 1 1 200px; max-width: none; }
+/* Enter moves between matches too, so these can go when space is short. */
+@container (width < 620px) { .step-match { display: none; } }
 .field svg, .field small { flex: none; }
 .field input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 12px 'Fira Code', monospace; font-variant-ligatures: none; user-select: text; }
 .serial-bar .icon { color: var(--muted); }

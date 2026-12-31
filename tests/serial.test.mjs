@@ -105,11 +105,25 @@ test('searches without hiding lines', { skip }, async () => {
   assert.match(await page.locator('.log-line[data-current="true"]').innerText(), /fan on again/)
   await search.press('Enter')
   assert.match(await page.locator('.log-line[data-current="true"]').innerText(), /fan off/)
-  await page.locator('.field [role="status"]', { hasText: '2 of 3' }).waitFor()
+  await page.locator('.field [role="status"]', { hasText: '2/3' }).waitFor()
   await page.getByLabel('Filter lines by how they start').fill('[LOG]')
   if (process.env.SCREENSHOT_SERIAL) await page.screenshot({ path: process.env.SCREENSHOT_SERIAL, animations: 'disabled' })
   await button('Move console to the right').click()
   if (process.env.SCREENSHOT_SERIAL_RIGHT) await page.screenshot({ path: process.env.SCREENSHOT_SERIAL_RIGHT, animations: 'disabled' })
+  // With enough room, everything is on one row, even while searching.
+  const rowsAt = (width) => page.locator('.output').evaluate(async (output, width) => {
+    output.style.setProperty('--console-size', `${width}px`)
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const items = [...output.querySelector('.serial-bar').children].filter((item) => item.offsetWidth)
+    const fits = items.every((item) => item.getBoundingClientRect().right <= output.getBoundingClientRect().right)
+    return { width: output.offsetWidth, rows: new Set(items.map((item) => Math.round((item.offsetTop + item.offsetHeight / 2) / 10))).size, fits }
+  }, width)
+  assert.deepEqual(await rowsAt(513), { width: 513, rows: 1, fits: true })
+  if (process.env.SCREENSHOT_SERIAL_ROW) await page.screenshot({ path: process.env.SCREENSHOT_SERIAL_ROW, animations: 'disabled' })
+  assert.ok(await page.getByLabel('Search the log').evaluate((input) => input.scrollWidth <= input.clientWidth), 'the search text is not cut off')
+  assert.deepEqual(await rowsAt(700), { width: 700, rows: 1, fits: true })
+  assert.deepEqual(await rowsAt(320), { width: 320, rows: 2, fits: true })
+  await page.locator('.output').evaluate((output) => output.style.removeProperty('--console-size'))
   await button('Move console to the bottom').click()
   await page.getByLabel('Filter lines by how they start').fill('')
   await search.fill('')
@@ -129,7 +143,7 @@ test('sends text with the chosen line ending', { skip }, async () => {
 })
 
 test('connects again at a new speed', { skip }, async () => {
-  await page.getByLabel('Baud rate').selectOption('115200 baud')
+  await page.getByLabel('Baud rate').selectOption('115200')
   await until(async () => /baudrate=115200$/.test((await history()).at(-1)), 'the new speed')
   await status('Connected to')
   assert.equal((await history()).filter((line) => line === 'stop').length, 1)
