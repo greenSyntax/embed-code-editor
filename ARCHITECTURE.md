@@ -56,7 +56,7 @@ flowchart TD
 
 | File | Responsibility |
 |---|---|
-| `App.tsx` | The layout, open tabs, saving, Verify, and the console |
+| `App.tsx` | The layout, open tabs, saving, Verify, Upload, Run, and the console |
 | `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
@@ -77,7 +77,9 @@ flowchart TD
 
 Builds are kept in the app's data folder, one per sketch and board, so the next one is faster. Nothing is written into the sketch.
 
-### Upload
+### Upload and Run
+
+Run and Upload do the same work: verify, then send. Run is the only button for this. While it works, the toolbar shows the current step and a Stop button instead. Verify and Upload are in the Sketch menu.
 
 1. The sketch is compiled first, exactly as for Verify. If that fails, nothing is sent.
 2. `arduino-cli upload` sends the result to the chosen device. It runs the right tool for the board, such as avrdude or esptool.

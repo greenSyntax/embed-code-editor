@@ -162,6 +162,7 @@ export type MenuCommand =
   | 'search'
   | 'verify'
   | 'upload'
+  | 'run'
   | 'serial'
   | 'move-console'
   | 'toggle-pane'
@@ -223,6 +224,7 @@ export interface EmbedApi {
   sendSerial(text: string): Promise<void>
   /** Asks where to save the log. Resolves to false if the person cancels. */
   saveSerialLog(text: string): Promise<boolean>
+  copyText(text: string): Promise<void>
   setUnsaved(hasUnsaved: boolean): void
   askUnsaved(path: string): Promise<UnsavedChoice>
   closeWindow(): void

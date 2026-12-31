@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  ArrowUp, Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Plug, Plus, Search, Settings, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
@@ -281,6 +281,8 @@ export function App(): React.JSX.Element {
     buildActive.current = true
     uploading.current = device !== null
     setStage('verifying')
+    // Messages about the last build would look like they are about this one.
+    setToasts([])
     showResult(null)
     setOutput('Output')
     try {
@@ -311,6 +313,23 @@ export function App(): React.JSX.Element {
   const upload = useCallback(async () => (target ? build(target) : askForDevice()), [askForDevice, build, target])
 
   useEffect(() => window.embed.onUploading(() => setStage('uploading')), [])
+
+  const serialText = useRef<(() => string) | null>(null)
+  const memoryLine = result?.flash && result.ram ? `${memoryText('Flash', result.flash)} · ${memoryText('RAM', result.ram)}` : ''
+  const buildText = result ? [result.upload?.hint, result.upload?.output, result.output].filter(Boolean).join('\n\n') : ''
+  /** Copies everything in the open console tab, not only the part in view. */
+  const copyConsole = (): void => {
+    const text = {
+      Output: () => [memoryLine, buildText].filter(Boolean).join('\n'),
+      Problems: () => (result?.problems ?? [])
+        .map(({ path, file, line, severity, message, hint }) => `${path ?? file}:${line}: ${severity}: ${message}${hint ? `\n  ${hint}` : ''}`)
+        .join('\n'),
+      'Serial Monitor': () => serialText.current?.() ?? ''
+    }[output]()
+    if (!text) return setError('There is nothing to copy yet.')
+    setError(null)
+    void window.embed.copyText(text).then(() => showSuccess('Copied to the clipboard'), showError)
+  }
 
   const goTo = (problem: Problem): void => {
     const { path, line, column } = problem
@@ -362,6 +381,8 @@ export function App(): React.JSX.Element {
       'toggle-pane': togglePane,
       verify: () => void verify(),
       upload: () => void upload(),
+      // Uploading always verifies first, so both start the same way.
+      run: () => void upload(),
       serial: () => setOutput('Serial Monitor'),
       'request-close': () =>
         void run(async () => {
@@ -574,15 +595,24 @@ export function App(): React.JSX.Element {
             <span>{target ? shortPort(target.address) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
           </button>
           <div className="actions">
-            {stage ? (
-              <button className="action" onClick={() => window.embed.stopBuild()}><Square size={14} aria-hidden /> Stop</button>
-            ) : (
-              sketch && (
-                <>
-                  <button className="action" title="Save all files and compile" onClick={() => void verify()}><Check size={16} aria-hidden /> Verify</button>
-                  <button className="action primary" title="Compile and send to the board" onClick={() => void upload()}><ArrowUp size={16} aria-hidden /> Upload</button>
-                </>
-              )
+            {stage && (
+              <span className="action step">
+                <LoaderCircle className="spin" size={16} aria-hidden /> {{ verifying: 'Verifying…', uploading: 'Uploading…' }[stage]}
+              </span>
+            )}
+            {sketch && (
+              // One button that changes, so it keeps the keyboard focus.
+              <button
+                className={stage ? 'action main' : 'action main primary'}
+                title={stage ? 'Stop' : 'Verify, then upload to the board'}
+                onClick={(event) => {
+                  if (!stage) void upload()
+                  // The second click of a double-click on Run must not stop it.
+                  else if (event.detail < 2) window.embed.stopBuild()
+                }}
+              >
+                {stage ? <><Square size={14} aria-hidden /> Stop</> : <><Play size={15} aria-hidden /> Run</>}
+              </button>
             )}
           </div>
         </div>
@@ -630,6 +660,9 @@ export function App(): React.JSX.Element {
             <span className="status" role="status" data-status={stage ?? result?.upload?.status ?? result?.status}>
               {stage ? { verifying: 'Verifying…', uploading: 'Uploading…' }[stage] : result && statusText(result)}
             </span>
+            <button className="icon copy" title={`Copy all of ${output}`} aria-label="Copy console" onClick={copyConsole}>
+              <Copy size={15} />
+            </button>
             <button
               className="icon move"
               title={consoleSide === 'right' ? 'Move console to the bottom' : 'Move console to the right'}
@@ -639,16 +672,14 @@ export function App(): React.JSX.Element {
               {consoleSide === 'right' ? <PanelBottom size={16} /> : <PanelRight size={16} />}
             </button>
           </div>
-          {output === 'Serial Monitor' && <SerialMonitor target={target} onNeedDevice={askForDevice} onError={showError} onSuccess={showSuccess} />}
+          {output === 'Serial Monitor' && <SerialMonitor target={target} logText={serialText} onNeedDevice={askForDevice} onError={showError} onSuccess={showSuccess} />}
           <div className="output-body" hidden={output === 'Serial Monitor'}>
-            {output === 'Output' && result?.flash && result.ram && (
-              <p>{memoryText('Flash', result.flash)} · {memoryText('RAM', result.ram)}</p>
-            )}
+            {output === 'Output' && memoryLine && <p>{memoryLine}</p>}
             {output === 'Output' && (
               <pre>
                 {stage === 'uploading' ? `Uploading ${sketch?.name} to ${boards?.board?.name ?? 'your board'}. Keep it connected…`
                   : stage ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…`
-                  : result ? [result.upload?.hint, result.upload?.output, result.output].filter(Boolean).join('\n\n')
+                  : result ? buildText
                   : 'Build output will appear here.'}
               </pre>
             )}

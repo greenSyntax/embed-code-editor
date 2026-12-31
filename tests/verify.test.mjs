@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { copyConsole, launch, startBuild } from './launch.mjs'
 
 const GOOD = 'void setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  delay(500);\n}\n'
 let temp, root, app, page
@@ -23,7 +23,7 @@ after(async () => {
 })
 
 const status = (text) => page.locator('.status', { hasText: text }).waitFor({ timeout: 50_000 })
-const verify = () => page.getByRole('button', { name: 'Verify' }).click()
+const verify = () => startBuild(app, page, 'Verify')
 const replaceAll = async (text) => {
   await page.locator('.monaco-editor').click()
   await page.keyboard.press('ControlOrMeta+A')
@@ -43,6 +43,14 @@ test('stops a build that is still starting', async () => {
   assert.equal(result.status, 'stopped')
 })
 
+test('has nothing to copy before the first build', async () => {
+  // Other tests above may have built already, so start from an empty console.
+  await page.reload()
+  await page.locator('.view-line').first().waitFor()
+  assert.equal(await copyConsole(app, page), null)
+  await page.locator('.toast', { hasText: 'There is nothing to copy yet' }).waitFor()
+})
+
 test('stops a build', async () => {
   await verify()
   await page.getByRole('button', { name: 'Stop' }).click()
@@ -53,6 +61,9 @@ test('compiles a sketch and shows memory use', async () => {
   await verify()
   await status('Verified')
   assert.match(await page.locator('.output-body').innerText(), /Flash [\d,]+ of 32,256 bytes .* RAM \d+ of 2,048 bytes/)
+  const copied = await copyConsole(app, page)
+  assert.match(copied, /^Flash [\d,]+ of 32,256 bytes/)
+  assert.match(copied, /Global variables use/)
 })
 
 test('saves, then lists errors that open the right file and line', async () => {
@@ -66,6 +77,7 @@ test('saves, then lists errors that open the right file and line', async () => {
   await page.locator('.squiggly-error').first().waitFor()
   assert.match(await list.filter({ hasText: 'pinMod' }).innerText(), /suggested alternative: 'pinMode'[\s\S]*Blink\.ino:2/)
   if (process.env.SCREENSHOT_VERIFY) await page.screenshot({ path: process.env.SCREENSHOT_VERIFY })
+  assert.match(await copyConsole(app, page), /^util\.cpp:2: error: 'y' was not declared[\s\S]*\nBlink\.ino:2: error: 'pinMod' was not declared.*\n  suggested alternative: 'pinMode'/)
   // Moving the console keeps its contents, and problems still open their file.
   const box = async (selector) => page.locator(selector).first().boundingBox()
   await page.getByRole('button', { name: 'Move console to the right' }).click()
@@ -73,6 +85,8 @@ test('saves, then lists errors that open the right file and line', async () => {
   // At the smallest window size, the button stays on the same row as the tabs.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(860, 540))
   await page.waitForFunction(() => window.innerWidth <= 860)
+  const run = await page.getByRole('button', { name: 'Run', exact: true }).boundingBox()
+  assert.ok(run.x + run.width <= 860, 'the toolbar fits')
   assert.ok(Math.abs((await box('.move')).y - (await box('.output-tabs button')).y) < 4)
   if (process.env.SCREENSHOT_RIGHT) await page.screenshot({ path: process.env.SCREENSHOT_RIGHT })
   await page.reload()

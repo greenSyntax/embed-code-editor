@@ -15,7 +15,7 @@ body:
       label: How can we see it too?
       placeholder: |
         1. Open a sketch
-        2. Click Verify
+        2. Click Run
         3. …
     validations:
       required: true

@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronUp, Clock, Download, Filter, Plug, Search, SendHorizontal, Trash2, Unplug } from 'lucide-react'
 import { BAUD_RATES, type Device } from '../../shared/api'
 import { shortPort } from './Devices'
@@ -49,13 +49,15 @@ const Row = memo(function Row({ line, search, current, times }: RowProps): React
 
 interface Props {
   target: Device | null
+  /** Filled with a way to get the log as text, for the console's copy button. */
+  logText: React.RefObject<(() => string) | null>
   /** Shows how to choose a device when there is no clear one. */
   onNeedDevice: () => void
   onError: (error: unknown) => void
   onSuccess: (text: string) => void
 }
 
-export function SerialMonitor({ target, onNeedDevice, onError, onSuccess }: Props): React.JSX.Element {
+export function SerialMonitor({ target, logText, onNeedDevice, onError, onSuccess }: Props): React.JSX.Element {
   const log = useSyncExternalStore(onSerialChange, serialLog)
   const state = useSyncExternalStore(onSerialChange, serialStatus)
   const [baud, setBaud] = useSaved('serial-baud', '9600')
@@ -101,11 +103,16 @@ export function SerialMonitor({ target, onNeedDevice, onError, onSuccess }: Prop
       setMessage('')
     })
   }
+  /** Every line that passes the filter, also those too old to be shown. */
+  const asText = (): string => matching
+    .map((line) => `${times === 'yes' ? `${timeText(line.time)}  ` : ''}${line.sent ? '→ ' : ''}${cleanLine(line.text)}\n`)
+    .join('')
+  useEffect(() => {
+    logText.current = asText
+    return () => { logText.current = null }
+  })
   const save = (): void => attempt(async () => {
-    const text = matching
-      .map((line) => `${times === 'yes' ? `${timeText(line.time)}  ` : ''}${line.sent ? '→ ' : ''}${cleanLine(line.text)}\n`)
-      .join('')
-    if (await window.embed.saveSerialLog(text)) onSuccess('Log saved')
+    if (await window.embed.saveSerialLog(asText())) onSuccess('Log saved')
   })
   /** Moves between matches. The first step goes to the newest one. */
   const step = (by: 1 | -1): void => {

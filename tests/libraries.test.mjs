@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { launch, startBuild } from './launch.mjs'
 
 // Real compiler, but a small library list and downloads served from this computer.
 const SHARED = join(import.meta.dirname, '..', '.arduino')
@@ -84,9 +84,7 @@ after(async () => {
 const button = (name) => page.getByRole('button', { name, exact: true })
 const search = (text) => page.getByLabel('Search libraries', { exact: true }).fill(text)
 const verify = async () => {
-  await button('Verify').click()
-  // The last result stays on screen until the new build starts.
-  await button('Stop').waitFor()
+  await startBuild(app, page, 'Verify')
 }
 const status = (text) => page.locator('.status', { hasText: text }).waitFor({ timeout: 50_000 })
 const installed = (name) => existsSync(join(temp, 'packages', 'user', 'libraries', name))

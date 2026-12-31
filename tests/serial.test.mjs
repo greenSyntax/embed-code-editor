@@ -4,7 +4,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { copyConsole, launch, startBuild } from './launch.mjs'
 
 const skip = process.platform === 'win32' && 'the stand-ins need macOS or Linux'
 const exe = join(import.meta.dirname, '..', 'vendor', 'arduino-cli', `${process.platform}-${process.arch}`, 'arduino-cli')
@@ -155,11 +155,17 @@ test('keeps up with a fast board, and saves the whole log', { skip }, async () =
   const saved = (await readFile(file('saved.txt'), 'utf8')).trim().split('\n')
   assert.equal(saved.length, 5000)
   assert.equal(saved[0], '[LOG] reading 0')
+  // Copies lines too old to be on screen, but only those that pass the filter.
+  assert.equal(await copyConsole(app, page), await readFile(file('saved.txt'), 'utf8'))
+  const filter = page.getByLabel('Filter lines by how they start')
+  await filter.fill('[LOG] reading 499')
+  assert.equal((await copyConsole(app, page)).trim().split('\n').length, 11)
+  await filter.fill('')
 })
 
 test('frees the port for an upload, then connects again', { skip }, async () => {
   const before = (await history()).length
-  await button('Upload').click()
+  await startBuild(app, page, 'Upload')
   await page.locator('.status', { hasText: 'Uploaded' }).waitFor({ timeout: 50_000 })
   assert.ok((await stat(file('flash.bin'))).size)
   await button('Serial Monitor').click()

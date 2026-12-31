@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
 import type { Board, BoardsState, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
@@ -164,7 +164,7 @@ function buildMenu(): void {
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
       ]
     },
-    { label: 'Sketch', submenu: [command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload'), command('Serial Monitor', 'CmdOrCtrl+Shift+M', 'serial')] },
+    { label: 'Sketch', submenu: [command('Run', 'CmdOrCtrl+Shift+R', 'run'), command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload'), command('Serial Monitor', 'CmdOrCtrl+Shift+M', 'serial')] },
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -433,6 +433,10 @@ function registerIpc(): void {
     if (canceled || !filePath) return false
     await writeFile(filePath, String(text), 'utf8')
     return true
+  })
+  ipcMain.handle('clipboard:copy', (event, text: unknown) => {
+    assertTrusted(event)
+    clipboard.writeText(String(text))
   })
   ipcMain.on('build:stop', (event) => {
     assertTrusted(event)

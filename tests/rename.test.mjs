@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { launch, startBuild } from './launch.mjs'
 
 let temp, app, page
 
@@ -79,7 +79,7 @@ test('code suggestions follow the new name', async () => {
 })
 
 test('saves and compiles under the new name', async () => {
-  await page.getByRole('button', { name: 'Verify' }).click()
+  await startBuild(app, page, 'Verify')
   await page.locator('.status', { hasText: 'Verified' }).waitFor({ timeout: 50_000 })
   assert.match(await readFile(join(temp, 'Thermostat', 'Thermostat.ino'), 'utf8'), /unsaved/)
   assert.deepEqual((await readdir(join(temp, 'Thermostat'))).sort(), ['Thermostat.ino', 'util.h'])

@@ -70,6 +70,7 @@ const api: EmbedApi = {
   closeSerial: () => ipcRenderer.invoke('serial:close'),
   sendSerial: (text) => ipcRenderer.invoke('serial:send', text),
   saveSerialLog: (text) => ipcRenderer.invoke('serial:save', text),
+  copyText: (text) => ipcRenderer.invoke('clipboard:copy', text),
   setUnsaved: (value) => ipcRenderer.send('unsaved:set', value),
   askUnsaved: (path) => ipcRenderer.invoke('unsaved:ask', path),
   closeWindow: () => ipcRenderer.send('window:close'),

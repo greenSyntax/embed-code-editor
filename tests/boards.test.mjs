@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { launch, sketchMenu, startBuild } from './launch.mjs'
 
 // Uses a separate package folder, filled from files "npm run setup" already downloaded.
 const SHARED = join(import.meta.dirname, '..', '.arduino')
@@ -79,7 +79,7 @@ test('offers popular boards with their download size', async () => {
 })
 
 test('will not compile until a board is chosen', async () => {
-  await button('Verify').click()
+  await sketchMenu(app, 'Verify')
   const error = page.locator('.toast.error', { hasText: 'Choose a board first.' })
   await error.waitFor()
   if (process.env.SCREENSHOT_ERROR) await page.screenshot({ path: process.env.SCREENSHOT_ERROR, animations: 'disabled' })
@@ -93,7 +93,7 @@ test('installs a package, then compiles for the chosen board', async () => {
   await page.getByLabel('Search boards').fill('mega 2560')
   await button('Arduino Mega or Mega 2560').click()
   await page.locator('.toolbar', { hasText: 'Arduino Mega or Mega 2560' }).waitFor()
-  await button('Verify').click()
+  await startBuild(app, page, 'Verify')
   await page.locator('.status', { hasText: 'Verified' }).waitFor({ timeout: 50_000 })
   assert.match(await page.locator('.output-body').innerText(), /of 253,952 bytes/)
   await page.getByLabel('Search boards').fill('')

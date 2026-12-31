@@ -147,9 +147,10 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .output-tabs button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); }
 .output-tabs button[aria-pressed='true'] { background: var(--control); color: var(--text); }
 .count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #7a2626; color: var(--text); font-size: 11px; text-align: center; }
-.output-tabs .move { width: 28px; padding: 0; }
+.output-tabs :is(.copy, .move) { width: 28px; padding: 0; }
 .status { margin-left: auto; padding-right: 6px; color: var(--muted); }
-.work[data-console='right'] .move { margin-left: auto; margin-right: -8px; }
+.work[data-console='right'] .copy { margin-left: auto; }
+.work[data-console='right'] .move { margin-right: -8px; }
 .work[data-console='right'] .status { order: 1; width: 100%; margin: 0; padding: 4px 10px 0; }
 .work[data-console='right'] .status:empty { display: none; }
 .status[data-status='ok'] { color: #75d563; }
@@ -190,6 +191,11 @@ form.serial-bar { padding: 6px 16px 8px; }
 .actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
 .action { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--control); }
 .action.primary { background: var(--accent); }
+.action.main { justify-content: center; min-width: 84px; }
+.action.step { display: inline-flex; align-items: center; gap: 8px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
 
 .light { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8d9295; }
 .light[data-on='true'] { background: #75d563; }

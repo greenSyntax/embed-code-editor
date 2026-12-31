@@ -4,7 +4,7 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } fr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './launch.mjs'
+import { launch, sketchMenu, startBuild } from './launch.mjs'
 
 // Compiles and uploads with the real tools, to a simulated Arduino Uno on a virtual serial port.
 // Only finding devices is replaced, so the tests never touch a board connected to this computer.
@@ -70,7 +70,7 @@ after(async () => {
 })
 
 test('asks for a board when none is connected', { skip }, async () => {
-  await button('Upload').click()
+  await button('Run').click()
   await toast('Connect your board')
   await page.getByText('Plug in your board').waitFor()
 })
@@ -78,7 +78,7 @@ test('asks for a board when none is connected', { skip }, async () => {
 test('never picks an unknown USB device by itself', { skip }, async () => {
   await emit('add', GADGET)
   await button('1 device connected').waitFor()
-  await button('Upload').click()
+  await sketchMenu(app, 'Upload')
   await toast('Choose the device to use')
   assert.equal(await page.locator('.device[aria-pressed="true"]').count(), 0)
   assert.equal(await page.locator('.status').innerText(), '')
@@ -88,7 +88,7 @@ test('compiles, then uploads to the only board', { skip }, async () => {
   const { port, flash, unplug } = await plugIn()
   await page.getByRole('button', { name: port.replace('/dev/', ''), exact: true }).waitFor()
   if (process.env.SCREENSHOT_PORTS) await page.screenshot({ path: process.env.SCREENSHOT_PORTS, animations: 'disabled' })
-  await button('Upload').click()
+  await startBuild(app, page, 'Upload')
   await status('Uploaded')
   await toast('Uploaded to Arduino Uno')
   if (process.env.SCREENSHOT_UPLOAD) await page.screenshot({ path: process.env.SCREENSHOT_UPLOAD, animations: 'disabled' })
@@ -98,12 +98,44 @@ test('compiles, then uploads to the only board', { skip }, async () => {
   await unplug()
 })
 
+test('Run verifies, then uploads, and shows the current step', { skip }, async () => {
+  const { flash, unplug } = await plugIn()
+  // Notes every state the toolbar goes through, however short.
+  await page.evaluate(() => {
+    const actions = document.querySelector('.actions')
+    const note = () => {
+      const text = [...actions.children].map((item) => item.innerText.trim()).join(' ')
+      if (window.steps.at(-1) !== text) window.steps.push(text)
+    }
+    window.steps = []
+    note()
+    new MutationObserver(note).observe(actions, { subtree: true, childList: true, characterData: true, attributes: true })
+  })
+  // A double-click must not start and then stop it.
+  await button('Run').dblclick()
+  await page.locator('.step', { hasText: 'Verifying…' }).waitFor()
+  assert.equal(await page.locator('.toast').count(), 0)
+  if (process.env.SCREENSHOT_RUN) await page.screenshot({ path: `${process.env.SCREENSHOT_RUN}-1.png` })
+  await page.locator('.step', { hasText: 'Uploading…' }).waitFor({ timeout: 50_000 })
+  if (process.env.SCREENSHOT_RUN) await page.screenshot({ path: `${process.env.SCREENSHOT_RUN}-2.png` })
+  await status('Uploaded')
+  await button('Run').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.steps), [
+    'Run',
+    'Verifying… Stop',
+    'Uploading… Stop',
+    'Run'
+  ])
+  assert.ok((await stat(flash)).size)
+  await unplug()
+})
+
 test('uploads to the chosen board when there are several', { skip }, async () => {
   const first = await plugIn()
   const second = await plugIn()
   await button('3 devices connected').waitFor()
   await device(second.port).click()
-  await button('Upload').click()
+  await startBuild(app, page, 'Upload')
   await status('Uploaded')
   assert.ok((await stat(second.flash)).size)
   await assert.rejects(stat(first.flash), { code: 'ENOENT' })
@@ -113,7 +145,7 @@ test('uploads to the chosen board when there are several', { skip }, async () =>
 
 test('explains why an upload failed', { skip }, async () => {
   const { port, unplug } = await plugIn('garbled')
-  await button('Upload').click()
+  await startBuild(app, page, 'Upload')
   await status('Upload failed')
   await toast("The board didn't answer. Check that it is an Arduino Uno")
   if (process.env.SCREENSHOT_UPLOAD_ERROR) await page.screenshot({ path: process.env.SCREENSHOT_UPLOAD_ERROR, animations: 'disabled' })
@@ -126,7 +158,7 @@ test('explains why an upload failed', { skip }, async () => {
 
 test('stops an upload to a board that never answers', { skip }, async () => {
   const { port, unplug } = await plugIn('silent')
-  await button('Upload').click()
+  await startBuild(app, page, 'Upload')
   await status('Uploading')
   for (let i = 0; i < 50 && !uploaders(port); i++) await page.waitForTimeout(100)
   assert.notEqual(uploaders(port), '')
@@ -141,7 +173,7 @@ test('does not upload a sketch that fails to compile', { skip }, async () => {
   const { flash, unplug } = await plugIn()
   await page.locator('.view-line').first().click()
   await page.keyboard.type('nonsense ')
-  await button('Upload').click()
+  await button('Run').click()
   await status('Build failed')
   await assert.rejects(stat(flash), { code: 'ENOENT' })
   await unplug()
