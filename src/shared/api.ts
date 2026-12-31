@@ -1,3 +1,4 @@
+import type { GitState } from './git'
 import type { PiFile, PisState } from './pi'
 import type { Preferences } from './preferences'
 
@@ -225,6 +226,19 @@ export interface EmbedApi {
   renameSketch(name: string): Promise<Sketch>
   /** The open sketch's Git branch, or null. */
   gitBranch(): Promise<string | null>
+  /** The open sketch's files that Git sees as changed, and what can be pushed or pulled. */
+  gitState(): Promise<GitState>
+  /** Starts using Git in the sketch's folder. The address may be empty. */
+  gitSetUp(address: string): Promise<GitState>
+  gitRemote(address: string): Promise<GitState>
+  gitAuthor(name: string, email: string): Promise<GitState>
+  /** Gives null if the person decides against it when asked about risky files. */
+  gitCommit(message: string, paths: string[]): Promise<GitState | null>
+  gitPush(): Promise<GitState>
+  /** Gives the sketch too, because its files may have changed. */
+  gitPull(): Promise<{ git: GitState; sketch: Sketch }>
+  gitFetch(): Promise<GitState>
+  gitCancel(): void
   /** Folders are named by their path in the sketch. An empty path is the sketch itself. */
   createFile(folder: string, name: string): Promise<Sketch>
   createFolder(folder: string, name: string): Promise<Sketch>

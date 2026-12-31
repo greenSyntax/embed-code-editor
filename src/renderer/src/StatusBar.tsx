@@ -22,7 +22,7 @@ function detailsOf(code: editor.IStandaloneCodeEditor): Details | null {
 }
 
 /** Facts about the open file and the sketch's Git branch. */
-export function StatusBar({ code, sketch }: { code: editor.IStandaloneCodeEditor | null; sketch: string | null }): React.JSX.Element {
+export function StatusBar({ code, sketch, gitChange }: { code: editor.IStandaloneCodeEditor | null; sketch: string | null; gitChange: number }): React.JSX.Element {
   const [details, setDetails] = useState<Details | null>(null)
   const [branch, setBranch] = useState<string | null>(null)
   const language = useSyncExternalStore(onLanguageStatus, languageStatus)
@@ -51,7 +51,7 @@ export function StatusBar({ code, sketch }: { code: editor.IStandaloneCodeEditor
       live = false
       window.removeEventListener('focus', update)
     }
-  }, [sketch])
+  }, [gitChange, sketch])
 
   return (
     <footer className="status-bar" aria-label="File details">

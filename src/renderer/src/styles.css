@@ -271,6 +271,47 @@ form.serial-bar { padding: 6px 16px 8px; }
 .pi-files .folder .file { padding-left: 12px; }
 .pi-files .inside .empty { padding: 4px 20px; }
 .pis button:disabled { opacity: 0.5; }
+/* The files scroll, and the message box stays at the bottom. */
+.sidebar-body:has(> .git:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
+.git { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.git header { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
+.git header svg { flex: none; }
+.git header strong { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.git .address { display: flex; flex: none; align-items: center; gap: 4px; padding: 0 10px 6px 16px; color: var(--soft); font-size: 12px; }
+.git .address span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git .sync { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding: 2px 16px 8px; }
+.git .folder-path { padding: 0 16px 8px; font: 12px/1.6 'Fira Code', monospace; font-variant-ligatures: none; overflow-wrap: anywhere; }
+.git form { display: grid; flex: none; gap: 8px; padding: 4px 16px 12px; }
+.git form label { display: grid; gap: 4px; }
+.git :is(form input, textarea) { width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: var(--well); color: inherit; font: inherit; user-select: text; }
+.git textarea { display: block; height: 58px; resize: none; }
+.git ::placeholder { color: var(--muted); }
+.git form small { color: var(--soft); font-size: 12px; }
+.git form div { display: flex; flex-wrap: wrap; gap: 8px; }
+.git .commit { padding-top: 10px; }
+.git button:disabled { opacity: 0.5; }
+.git .main { background: var(--accent); color: #ffffff; }
+.git .main:not(:disabled):hover { background: rgb(from var(--accent) r g b / 0.85); }
+.git .changes { flex: 1; min-height: 0; overflow-y: auto; }
+.git .changes h2 { padding: 8px 16px 2px; color: var(--soft); font-size: 12px; font-weight: 600; }
+.git h2 label { display: flex; align-items: center; gap: 8px; }
+.git h2 span { margin-left: auto; font-weight: 400; }
+.git input[type='checkbox'] { flex: none; margin: 0; accent-color: var(--accent); }
+.sidebar .changes ul { padding: 2px 6px 6px; }
+.git li { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 6px; }
+.git li:hover { background: rgb(from var(--ink) r g b / 0.07); }
+.git li[data-active='true'] { background: rgb(from var(--ink) r g b / 0.15); }
+.git li button { flex: 1; min-width: 0; height: 100%; gap: 6px; }
+.git li button:disabled { opacity: 1; }
+.git li button span, .git li button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git li button span { flex: none; max-width: 100%; }
+.git li button small { min-width: 0; color: var(--soft); font-size: 12px; }
+.git li[data-change='deleted'] button span { text-decoration: line-through; }
+.git li b { flex: none; color: var(--warn); font: 600 11px 'Fira Code', monospace; }
+.git li:is([data-change='added'], [data-change='renamed']) b { color: var(--good); }
+.git li:is([data-change='deleted'], [data-change='conflict']) b { color: var(--bad); }
+.git .doing { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 10px 8px 16px; color: var(--soft); }
+.git .doing button { margin-left: auto; }
 .visualization { padding-bottom: 16px; }
 .visualization h2 { padding: 14px 16px 4px; color: var(--soft); font-size: 12px; font-weight: 600; }
 .visualization figure { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 8px 12px; }

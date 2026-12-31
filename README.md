@@ -23,6 +23,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
 - **Connections:** a green circle shows what is connected, with a USB or Wi-Fi logo for how
 - **Files on the Raspberry Pi:** browse its home folder in File Explorer, and open, edit, save, add, rename and delete files there
+- **Git:** see changed and new files, choose what to commit, push to GitHub and pull from it. Works with projects on this computer, using the Git and sign-in it already has
 - **Terminal:** your own shell in the sketch's folder, next to Output and Problems (⌃`)
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Board options:** change settings such as flash size, partitions or processor for the chosen board

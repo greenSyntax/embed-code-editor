@@ -52,6 +52,7 @@ flowchart TD
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
 | `settings.ts` | The chosen board, changed board options, added package addresses, added Raspberry Pis and what was changed in Settings, saved in `settings.json` |
 | `piFiles.ts` | Reads and changes files on a Raspberry Pi |
+| `git.ts` | Runs Git for the sketch's folder: changes, set-up, commit, push and pull |
 | `python.ts` | Checks Python with Pyright, and holds its settings |
 | `terminal.ts` | Runs the person's shell for the console's Terminal |
 | `storage.ts` | Measures the space board packages and downloads use, and clears the downloads |
@@ -71,6 +72,7 @@ flowchart TD
 | `boardPins.ts`, `BoardArt.tsx` | The pins of each board that has a drawing, and the drawing itself |
 | `pinUses.ts`, `pythonPins.ts` | Find which variable uses which pin, in Arduino code and in Python |
 | `PiFiles.tsx` | File Explorer, with the chosen Pi's files |
+| `Git.tsx` | Git, with the changed files, the commit message and the buttons to push and pull |
 | `Pis.tsx` | The list of Raspberry Pis in Devices, and the form that adds one |
 | `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
@@ -122,6 +124,12 @@ arduino-cli doesn't report when a port has opened. The app shows "Connected" whe
 File Explorer, in the left bar, shows the home folder of the Pi chosen in Devices. `piFiles.ts` reads and changes it over SFTP, on one connection to the chosen Pi that stays open while the window is. That connection also turns the Pi's circle green. If it is lost, the app tries again every 15 seconds, but not after the Pi refused the key or turned out to be another computer. Folders are read when they are opened.
 
 A file opens in a normal tab, named `pi:<id>/<path>` inside the app so it can't be mixed up with one in the sketch. Saving writes straight to the Pi. Builds and Run don't save or use these files, and the language server doesn't read them. Hidden files are left out, and paths can't leave the home folder, except through a link that is already there. A Pi has no Trash, so deleting asks first and only takes files and empty folders.
+
+### Git
+
+Git, in the left bar, works on the open sketch's folder through the `git` program already on the computer, found by `git.ts`. The app has no Git of its own and never asks for a GitHub password: signing in is left to that Git. The list is read when the panel opens, after files are saved, and every few seconds while it is visible, because Git can also be used in the Terminal.
+
+A commit holds exactly the chosen files as they are on the disk, whatever else is staged. New files that look like passwords or keys, and files over 100 MB, are asked about first. A push names the branch in full, so no setting can make it force anything or push other branches. A pull only goes ahead when nothing has to be merged. Afterwards `App.tsx` reads the open files again, except those with unsaved text.
 
 ### Terminal
 

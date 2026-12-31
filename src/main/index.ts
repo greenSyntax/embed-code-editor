@@ -13,6 +13,7 @@ import { createPiFile, deletePiFile, keepPi, listPiFiles, readPiFile, renamePiFi
 import { checkPython } from './python'
 import { isBuilding, oneAtATime, stopBuild } from './runner'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
+import { commitGit, fetchGit, gitState, pullGit, pushGit, setGitAuthor, setGitRemote, setUpGit, stopGit } from './git'
 import { detectBoard, learnFrom, wrongBoard } from './detect'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
@@ -132,6 +133,7 @@ function createWindow(): void {
   })
   window.on('closed', () => {
     stopBuild()
+    stopGit()
     stopToolTasks()
     stopWatchingDevices()
     stopLanguage()
@@ -311,6 +313,64 @@ function registerIpc(): void {
   ipcMain.handle('sketch:branch', (event) => {
     assertTrusted(event)
     return sketchRoot ? gitBranch(sketchRoot) : null
+  })
+  ipcMain.handle('git:state', (event) => {
+    assertTrusted(event)
+    return gitState(openRoot())
+  })
+  ipcMain.handle('git:set-up', (event, address: unknown) => {
+    assertTrusted(event)
+    return setUpGit(openRoot(), String(address))
+  })
+  ipcMain.handle('git:remote', (event, address: unknown) => {
+    assertTrusted(event)
+    return setGitRemote(openRoot(), String(address))
+  })
+  ipcMain.handle('git:author', (event, name: unknown, email: unknown) => {
+    assertTrusted(event)
+    return setGitAuthor(openRoot(), String(name), String(email))
+  })
+  ipcMain.handle('git:commit', (event, message: unknown, paths: unknown) => {
+    const target = assertTrusted(event)
+    if (!Array.isArray(paths)) throw new Error('Choose the files to commit.')
+    return commitGit(openRoot(), String(message), paths.map(String), async ({ secret, large }) => {
+      const list = (files: string[]): string => files.slice(0, 8).join('\n') + (files.length > 8 ? `\nand ${files.length - 8} more` : '')
+      const { response } = await dialog.showMessageBox(target, {
+        type: 'warning',
+        message: secret.length ? 'These files may hold passwords or keys' : 'These files are too large for GitHub',
+        detail: [
+          secret.length && `${list(secret)}\n\nOnce pushed, anyone who can open the repository can read them.`,
+          large.length && `${list(large)}\n\nGitHub refuses files over 100 MB.`
+        ].filter(Boolean).join('\n\n'),
+        buttons: ['Commit Anyway', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1
+      })
+      return response === 0
+    })
+  })
+  ipcMain.handle('git:push', (event) => {
+    assertTrusted(event)
+    return pushGit(openRoot())
+  })
+  ipcMain.handle('git:pull', async (event) => {
+    assertTrusted(event)
+    const root = openRoot()
+    const git = await pullGit(root)
+    const sketch = await loadSketch(root)
+    if (sketchRoot === root) {
+      sketchKind = sketch.kind
+      restartLanguage()
+    }
+    return { git, sketch }
+  })
+  ipcMain.handle('git:fetch', (event) => {
+    assertTrusted(event)
+    return fetchGit(openRoot())
+  })
+  ipcMain.on('git:cancel', (event) => {
+    assertTrusted(event)
+    stopGit()
   })
   ipcMain.handle('file:create', async (event, folder: unknown, name: unknown) => {
     assertTrusted(event)
@@ -729,6 +789,7 @@ process.on('exit', () => {
   stopWatchingDevices()
   stopToolTasks()
   stopBuild()
+  stopGit()
 })
 app.on('window-all-closed', () => {
   if (!isMac) app.quit()

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, FolderTree, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, Usb, Wifi, X
+  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, FolderTree, GitBranch, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, Usb, Wifi, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
@@ -13,6 +13,7 @@ import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
 import { fileName, Files, type NewName, type Renaming } from './Files'
+import { Git } from './Git'
 import { Libraries } from './Libraries'
 import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
@@ -35,12 +36,13 @@ interface Tab {
   view: editor.ICodeEditorViewState | null
 }
 
-type Panel = 'sketch' | 'devices' | 'explorer' | 'boards' | 'libraries' | 'pins' | 'debugger'
+type Panel = 'sketch' | 'devices' | 'explorer' | 'git' | 'boards' | 'libraries' | 'pins' | 'debugger'
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
   { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
   { id: 'explorer', label: 'File Explorer', icon: FolderTree, empty: '' },
+  { id: 'git', label: 'Git', icon: GitBranch, empty: '' },
   { id: 'boards', label: 'Boards', icon: Cpu, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
   { id: 'pins', label: 'Visualization', icon: FileChartLine, empty: '' },
@@ -91,6 +93,8 @@ export function App(): React.JSX.Element {
   if (output === 'Terminal' && !terminalUsed) setTerminalUsed(true)
   const terminalText = useRef<(() => string) | null>(null)
   const restartTerminal = useRef<(() => void) | null>(null)
+  /** Goes up when Git may have moved to another branch. */
+  const [gitChange, setGitChange] = useState(0)
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState<NewName | null>(null)
   /** The file being renamed, and the name typed so far. */
@@ -325,6 +329,29 @@ export function App(): React.JSX.Element {
     }, 1000)
     return () => clearInterval(timer)
   }, [autoSave, save, unsaved])
+
+  /** Settles the sketch's files and gives the ones that were saved, or null if the person cancels. */
+  const settleOwn = async (): Promise<string[] | null> => {
+    const unsavedNow = (path: string): boolean => { const tab = tabs.current.get(path); return Boolean(tab && isUnsaved(tab)) }
+    const before = ownTabs().filter(unsavedNow)
+    return (await settle(before)) ? before.filter((path) => !unsavedNow(path)) : null
+  }
+
+  /** Shows what a pull changed on the disk. Files with unsaved text keep it. */
+  const showPulled = async (next: Sketch): Promise<void> => {
+    for (const path of ownTabs()) {
+      const tab = tabs.current.get(path)
+      if (!tab || isUnsaved(tab)) continue
+      const text = next.files.includes(path) ? await window.embed.readFile(path) : await window.embed.readFile(path).catch(() => null)
+      if (isUnsaved(tab) || tabs.current.get(path) !== tab) continue
+      if (text === null) drop(path)
+      else if (text !== tab.model.getValue()) {
+        tab.model.setValue(text)
+        tab.savedVersion = tab.model.getAlternativeVersionId()
+      }
+    }
+    showFiles(next)
+  }
 
   const switchSketch = useCallback(
     (pick: () => Promise<Sketch | null>) =>
@@ -814,6 +841,15 @@ export function App(): React.JSX.Element {
         <div hidden={panel !== 'boards'}>
           <Boards detecting={detecting !== null} onDetect={() => void (target ? detect(target) : askForDevice())} state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} onSuccess={showSuccess} />
         </div>
+        {/* Stays mounted so a push goes on, and a message being typed is kept. */}
+        {sketch && (
+          <Git
+            key={sketch.root} visible={panel === 'git'} changes={`${unsaved.join('\n')}\0${sketch.files.join('\n')}`} active={active}
+            onSettle={settleOwn} onOpen={(path) => void run(() => open(path))} onPulled={showPulled}
+            onChange={() => setGitChange((count) => count + 1)} onError={showError} onSuccess={showSuccess}
+          />
+        )}
+        {panel === 'git' && !sketch && <p className="empty">Open or create a sketch to use Git with it.</p>}
         <div hidden={panel !== 'libraries'}>
           <Libraries
             visible={panel === 'libraries'}
@@ -1024,7 +1060,7 @@ export function App(): React.JSX.Element {
           </div>
         </section>
         </div>
-        <StatusBar code={codeEditor} sketch={sketch?.root ?? null} />
+        <StatusBar code={codeEditor} sketch={sketch?.root ?? null} gitChange={gitChange} />
       </main>
     </div>
     {settingsOpen && <Settings onClose={closeSettings} onError={showError} onSuccess={showSuccess} />}

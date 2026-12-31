@@ -55,6 +55,14 @@ npm run dmg         # Make the universal Mac installer in dist/
 - `assets/python/gpiozero.pyi` describes gpiozero for suggestions. Check changes against the real library.
 - Pyright ignores full paths in its settings file. Give it paths relative to that file.
 
+**Git**
+- Run Git only through `git()` or `must()` in `git.ts`. They remove settings such as `GIT_DIR`, stop Git from waiting for answers, and turn off `core.fsmonitor`, which a project could use to run a program.
+- Never force a push, merge, or discard anyone's changes. Name the branch in full when pushing.
+- Send file names as data with `--pathspec-from-file`, and only names that are in the current list.
+- Remove passwords from addresses with `withoutPassword()` before they reach the interface.
+- Tests need `GIT_CONFIG_GLOBAL` set to their own file, or they change the person's Git settings. A bare folder with `insteadOf` stands in for GitHub.
+- It works on this computer only. Git on a Raspberry Pi and the side-by-side view aren't built yet.
+
 **Interface**
 - Icons: `lucide-react` only.
 - Fonts: Fira Code for code, Open Sans for everything else, both from `assets/`.
@@ -107,4 +115,4 @@ npm run dmg         # Make the universal Mac installer in dist/
 
 ## Not built yet
 
-Go to Definition, debugger, and installers for Windows and Linux. The debugger has a placeholder view in `App.tsx`. Don't describe them as working.
+Go to Definition, debugger, Git on a Raspberry Pi, comparing a file with its last commit, and installers for Windows and Linux. The debugger has a placeholder view in `App.tsx`. Don't describe them as working.
