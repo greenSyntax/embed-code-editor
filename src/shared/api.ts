@@ -175,6 +175,8 @@ export interface EmbedApi {
   currentSketch(): Promise<Sketch | null>
   openSketch(): Promise<Sketch | null>
   newSketch(): Promise<Sketch | null>
+  /** Renames the open sketch's folder and its main file. */
+  renameSketch(name: string): Promise<Sketch>
   /** The open sketch's Git branch, or null. */
   gitBranch(): Promise<string | null>
   createFile(path: string): Promise<Sketch>

@@ -20,7 +20,7 @@ import {
 import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
-import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
+import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, renameSketch, writeSketchFile } from './sketch'
 
 const isMac = process.platform === 'darwin'
 
@@ -215,6 +215,19 @@ function registerIpc(): void {
       defaultPath: join(app.getPath('documents'), 'MySketch')
     })
     return canceled || !filePath ? null : remember(await createSketch(filePath))
+  })
+  ipcMain.handle('sketch:rename', async (event, name: unknown) => {
+    assertTrusted(event)
+    if (isBuilding()) throw new Error('Wait for the build to finish, or stop it first.')
+    const root = openRoot()
+    // Its files can't be renamed on Windows while the language server has them open.
+    stopLanguage()
+    try {
+      return remember(await renameSketch(root, String(name)))
+    } catch (error) {
+      restartLanguage()
+      throw error
+    }
   })
   ipcMain.handle('sketch:branch', (event) => {
     assertTrusted(event)
@@ -470,7 +483,10 @@ void app.whenReady().then(async () => {
   buildMenu()
   // Development and tests can start with a sketch already open.
   const startSketch = process.env.EMBED_OPEN_SKETCH
-  if (!app.isPackaged && startSketch) remember(await loadSketch(startSketch))
+  if (!app.isPackaged && startSketch) {
+    // It may have been renamed or moved since.
+    await loadSketch(startSketch).then(remember, (error) => console.error(error))
+  }
   createWindow()
   app.on('activate', () => {
     if (!window) createWindow()

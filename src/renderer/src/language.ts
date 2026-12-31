@@ -89,12 +89,17 @@ export function followModel(model: editor.ITextModel, path: string): void {
       },
       text
     }))
-    window.embed.changeInLanguage(path, edits)
+    window.embed.changeInLanguage(models.get(model)!, edits)
   })
   model.onWillDispose(() => {
+    window.embed.closeInLanguage(models.get(model)!)
     models.delete(model)
-    window.embed.closeInLanguage(path)
   })
+}
+
+/** Use when an open file is renamed. The language server restarts then, and gets the file again. */
+export function renameModel(model: editor.ITextModel, path: string): void {
+  if (models.has(model)) models.set(model, path)
 }
 
 async function ask<T>(

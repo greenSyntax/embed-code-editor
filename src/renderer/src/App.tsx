@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  ArrowUp, Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Plug, Plus, Search, Settings, Square, TriangleAlert, X
+  ArrowUp, Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Plug, Plus, Search, Settings, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
@@ -12,6 +12,7 @@ import { Boards } from './Boards'
 import { Devices, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
+import { renameModel } from './language'
 import { SerialMonitor } from './SerialMonitor'
 import { StatusBar } from './StatusBar'
 import { Toasts, type Toast } from './Toasts'
@@ -66,6 +67,8 @@ export function App(): React.JSX.Element {
   const [output, setOutput] = useState<(typeof OUTPUT_TABS)[number]>('Output')
   const [query, setQuery] = useState('')
   const [newFile, setNewFile] = useState<string | null>(null)
+  /** The name being typed for the sketch, or null when it isn't being renamed. */
+  const [newName, setNewName] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(true)
   const [consoleSide, setConsoleSide] = useState<'bottom' | 'right'>(() =>
     localStorage.getItem('console-side') === 'right' ? 'right' : 'bottom'
@@ -219,6 +222,7 @@ export function App(): React.JSX.Element {
       setPanel('sketch')
       setQuery('')
       setNewFile(null)
+      setNewName(null)
       if (next.files[0]) await open(next.files[0])
     },
     [open, refresh, show, showResult]
@@ -395,6 +399,33 @@ export function App(): React.JSX.Element {
     })
   }
 
+  const renameSketch = (): void => {
+    const name = newName?.trim()
+    if (!sketch || !name || name === sketch.name) return setNewName(null)
+    void run(async () => {
+      const next = await window.embed.renameSketch(name)
+      // Open files stay open, with their unsaved text. Only the main file has a new name.
+      const [before, after] = [`${sketch.name}.ino`, `${next.name}.ino`]
+      tabs.current = new Map([...tabs.current.values()].map((tab) => {
+        if (tab.path === before) {
+          tab.path = after
+          renameModel(tab.model, after)
+        }
+        return [tab.path, tab]
+      }))
+      if (current.current === before) {
+        current.current = after
+        setActive(after)
+      }
+      // The last build names files that have moved.
+      showResult(null)
+      refresh()
+      setSketch(next)
+      setNewName(null)
+      showSuccess(`Renamed to ${next.name}`)
+    })
+  }
+
   const matches = sketch?.files.filter((path) => path.toLowerCase().includes(query.toLowerCase())) ?? []
   const connected = ports.devices.filter((device) => device.usb && device.connected).length
   const info = PANELS.find((item) => item.id === panel)!
@@ -426,7 +457,30 @@ export function App(): React.JSX.Element {
       </nav>
 
       <aside className="sidebar" hidden={paneHidden} aria-label={info.label}>
-        <h1>{panel === 'sketch' ? (sketch?.name ?? 'Sketch') : info.label}</h1>
+        {panel === 'sketch' && sketch && newName !== null ? (
+          <input
+            className="new-file rename"
+            autoFocus
+            value={newName}
+            aria-label="Sketch name"
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => setNewName(event.target.value)}
+            onBlur={() => { if (newName.trim() === sketch.name || !newName.trim()) setNewName(null) }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') renameSketch()
+              if (event.key === 'Escape') setNewName(null)
+            }}
+          />
+        ) : (
+          <div className="title">
+            <h1>{panel === 'sketch' ? (sketch?.name ?? 'Sketch') : info.label}</h1>
+            {panel === 'sketch' && sketch && (
+              <button className="icon" title="Rename sketch" aria-label="Rename sketch" onClick={() => setNewName(sketch.name)}>
+                <Pencil size={14} />
+              </button>
+            )}
+          </div>
+        )}
         <label className="search" hidden={panel !== 'sketch' && !SEARCHES[panel]}>
           <Search size={15} aria-hidden />
           <input

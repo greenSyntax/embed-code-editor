@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Sketch } from '../shared/api'
 
@@ -69,11 +69,41 @@ export async function loadSketch(selected: string): Promise<Sketch> {
   return { name, root, files }
 }
 
-export async function createSketch(folder: string): Promise<Sketch> {
-  const name = basename(folder)
+function assertSketchName(name: string): void {
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$/.test(name)) {
     throw new Error('Sketch names can use letters, numbers, dashes, dots and underscores, with no spaces.')
   }
+}
+
+/** Renames without replacing anything. Changing only upper and lower case is allowed. */
+async function renameSafely(from: string, to: string): Promise<void> {
+  const [source, existing] = await Promise.all([stat(from), stat(to).catch(() => null)])
+  if (existing && (existing.ino !== source.ino || existing.dev !== source.dev)) {
+    throw new Error(`"${basename(to)}" already exists. Choose another name.`)
+  }
+  await rename(from, to)
+}
+
+/** Renames a sketch's folder and its main file, which Arduino needs to have the same name. */
+export async function renameSketch(root: string, name: string): Promise<Sketch> {
+  assertSketchName(name)
+  const folder = join(dirname(root), name)
+  const before = join(root, `${basename(root)}.ino`)
+  const after = join(root, `${name}.ino`)
+  const hasMain = await stat(before).then(() => true, () => false)
+  if (hasMain) await renameSafely(before, after)
+  try {
+    await renameSafely(root, folder)
+  } catch (error) {
+    if (hasMain) await rename(after, before)
+    throw error
+  }
+  return loadSketch(folder)
+}
+
+export async function createSketch(folder: string): Promise<Sketch> {
+  const name = basename(folder)
+  assertSketchName(name)
   await mkdir(folder).catch((error: NodeJS.ErrnoException) => {
     throw error.code === 'EEXIST' ? new Error(`"${name}" already exists. Choose another name.`) : error
   })

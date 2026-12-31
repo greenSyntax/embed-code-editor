@@ -6,6 +6,7 @@ const api: EmbedApi = {
   currentSketch: () => ipcRenderer.invoke('sketch:current'),
   openSketch: () => ipcRenderer.invoke('sketch:open'),
   newSketch: () => ipcRenderer.invoke('sketch:new'),
+  renameSketch: (name) => ipcRenderer.invoke('sketch:rename', name),
   gitBranch: () => ipcRenderer.invoke('sketch:branch'),
   createFile: (path) => ipcRenderer.invoke('file:create', path),
   readFile: (path) => ipcRenderer.invoke('file:read', path),
