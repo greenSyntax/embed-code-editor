@@ -68,6 +68,8 @@ softwareupdate --install-rosetta
 
 Syntax colors are in `src/renderer/src/syntax.ts`.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts work together. [CLAUDE.md](CLAUDE.md) has the rules for AI agents.
+
 ## Third-party software
 
 - Fira Code and Open Sans are included under the SIL Open Font License. See the `OFL.txt` file beside each font.
