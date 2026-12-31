@@ -42,6 +42,7 @@ flowchart TD
 | `boards.ts` | Board packages, package addresses and the chosen board |
 | `libraries.ts` | Library search, install, ZIP import and removal |
 | `catalog.worker.ts` | Reads Arduino's 60 MB library list on a separate thread, so the app doesn't freeze |
+| `serial.ts` | The Serial Monitor's connection to the board |
 | `devices.ts` | Watches for boards being plugged in and unplugged |
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
@@ -58,6 +59,7 @@ flowchart TD
 | `App.tsx` | The layout, open tabs, saving, Verify, and the console |
 | `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
+| `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
 | `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The console's draggable edge, the bottom bar and the messages |
 | `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
 | `language.ts` | Connects the language server to the editor: suggestions, hints and hover |
@@ -82,6 +84,15 @@ Builds are kept in the app's data folder, one per sketch and board, so the next 
 3. Familiar errors are explained in plain words. The tool's own text is always in Output.
 
 If one board is connected, it is used automatically. A USB device that isn't recognized as a board is never chosen automatically, because it could be something else, such as a monitor or a phone. The person has to choose it in Devices.
+
+### Serial Monitor
+
+1. `arduino-cli monitor` opens the port, and `src/main/serial.ts` passes its text to the interface in small batches.
+2. The interface keeps the last 20,000 lines and shows the last 1,000. Filter keeps lines that start with a text. Search highlights text without hiding anything.
+3. An upload needs the same port, so the monitor lets go of it first and connects again afterwards.
+4. If the board is unplugged, the monitor waits and connects again when it comes back.
+
+arduino-cli doesn't report when a port has opened. The app shows "Connected" when the first text arrives, or after 1.5 seconds without an error.
 
 ### Boards and libraries
 
@@ -132,7 +143,7 @@ Sketches, libraries and package lists can come from strangers, so the interface 
 
 ## Tests
 
-The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling, uploading and code suggestions use the real tools. Uploads go to a simulated Arduino Uno (`tests/fake-uno.py`) on a virtual serial port. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
+The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling, uploading and code suggestions use the real tools. Uploads go to a simulated Arduino Uno (`tests/fake-uno.py`) on a virtual serial port. The Serial Monitor's tool can't open virtual ports, so `tests/fake-monitor.py` stands in for it. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
 
 ## Decisions
 
@@ -146,12 +157,11 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 
 ## Not built yet
 
-- Serial Monitor
 - Go to Definition, and errors while typing
 - Breakpoint debugger
 - Settings screen and board options
 - Installers
 
-Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading only with a simulated one.
+Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one.
 
 Arduino Language Server is licensed under AGPL-3.0 and arduino-cli under GPL-3.0. Check what both require before releasing an app that includes them.

@@ -12,6 +12,7 @@ import { Boards } from './Boards'
 import { Devices, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
+import { SerialMonitor } from './SerialMonitor'
 import { StatusBar } from './StatusBar'
 import { Toasts, type Toast } from './Toasts'
 import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
@@ -37,7 +38,7 @@ const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = 
 /** Panels that use the search box for themselves. Elsewhere it searches the sketch's files. */
 const SEARCHES: Partial<Record<Panel, string>> = { boards: 'Search boards', libraries: 'Search libraries' }
 
-const OUTPUT_TABS = ['Output', 'Problems', 'Serial logs'] as const
+const OUTPUT_TABS = ['Output', 'Problems', 'Serial Monitor'] as const
 
 const memoryText = (label: string, { used, max }: MemoryUse): string =>
   `${label} ${used.toLocaleString()} of ${max.toLocaleString()} bytes (${Math.round((used / max) * 100)}%)`
@@ -297,13 +298,13 @@ export function App(): React.JSX.Element {
     }
   }, [boards, choosePort, openPanel, run, save, showResult, showSuccess])
   const verify = useCallback(() => build(null), [build])
-  const upload = useCallback(async () => {
-    if (target) return build(target)
+  const askForDevice = useCallback(() => {
     openPanel('devices')
     setError(ports.devices.some((device) => device.usb && device.connected)
-      ? 'Choose the device to upload to.'
+      ? 'Choose the device to use.'
       : 'Connect your board with a USB cable first.')
-  }, [build, openPanel, ports, target])
+  }, [openPanel, ports])
+  const upload = useCallback(async () => (target ? build(target) : askForDevice()), [askForDevice, build, target])
 
   useEffect(() => window.embed.onUploading(() => setStage('uploading')), [])
 
@@ -357,6 +358,7 @@ export function App(): React.JSX.Element {
       'toggle-pane': togglePane,
       verify: () => void verify(),
       upload: () => void upload(),
+      serial: () => setOutput('Serial Monitor'),
       'request-close': () =>
         void run(async () => {
           if (await settle([...tabs.current.keys()])) window.embed.closeWindow()
@@ -565,8 +567,9 @@ export function App(): React.JSX.Element {
         <section className="output" aria-label="Console">
           <div className="output-tabs">
             {OUTPUT_TABS.map((name) => (
-              <button key={name} aria-pressed={name === output} onClick={() => setOutput(name)}>
-                {name}
+              <button key={name} aria-label={name === 'Serial Monitor' ? name : undefined} aria-pressed={name === output} onClick={() => setOutput(name)}>
+                {/* The full name doesn't fit when the console is narrow. */}
+                {name === 'Serial Monitor' ? 'Serial' : name}
                 {name === 'Problems' && !!result?.problems.length && <span className="count">{result.problems.length}</span>}
               </button>
             ))}
@@ -582,7 +585,8 @@ export function App(): React.JSX.Element {
               {consoleSide === 'right' ? <PanelBottom size={16} /> : <PanelRight size={16} />}
             </button>
           </div>
-          <div className="output-body">
+          {output === 'Serial Monitor' && <SerialMonitor target={target} onNeedDevice={askForDevice} onError={showError} onSuccess={showSuccess} />}
+          <div className="output-body" hidden={output === 'Serial Monitor'}>
             {output === 'Output' && result?.flash && result.ram && (
               <p>{memoryText('Flash', result.flash)} · {memoryText('RAM', result.ram)}</p>
             )}
@@ -614,7 +618,6 @@ export function App(): React.JSX.Element {
               )}
               </div>
             ))}
-            {output === 'Serial logs' && <p>Messages from your board will appear here.</p>}
           </div>
         </section>
         </div>

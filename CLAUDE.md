@@ -69,9 +69,11 @@ npm test            # Build, then run all tests
 - **Tabs** hold Monaco models in a ref in `App.tsx`, not in React state. Call `refresh()` after changing them.
 - **Stopping programs:** arduino-cli starts upload tools in a process group of their own, so stopping its group misses them. Use `stopTree()` in `processes.ts`.
 - **Failed uploads:** arduino-cli writes its JSON report to stderr, not stdout.
+- **Serial Monitor:** `arduino-cli monitor` quits when its input closes, and can't open virtual ports because they have no modem signals. Tests use `fake-monitor.py`.
+- **One program per port:** anything else that uses a board's port must call `reservePort()` first and `releasePort()` after, as uploading does.
 - **Upload ports:** don't pass `--protocol`. arduino-cli then refuses ports it hasn't detected, including the simulated board.
 - **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
 
 ## Not built yet
 
-Serial Monitor, Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.
+Go to Definition, errors while typing, debugger, Settings screen, board options and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.

@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
 import type { Board, BoardsState, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
@@ -16,6 +17,9 @@ import {
 import {
   importLibrary, installLibrary, librariesState, refreshLibraries, removeLibrary, searchLibraries
 } from './libraries'
+import {
+  closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
+} from './serial'
 import { createFile, createSketch, gitBranch, loadSketch, readSketchFile, writeSketchFile } from './sketch'
 
 const isMac = process.platform === 'darwin'
@@ -77,7 +81,16 @@ function createWindow(): void {
   window.webContents.on('dom-ready', sendFullScreen)
   watchDevices((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('devices', state)
+    serialDevicesChanged()
   })
+  onSerial(
+    (state) => {
+      if (window && !window.isDestroyed()) window.webContents.send('serial:state', state)
+    },
+    (text) => {
+      if (window && !window.isDestroyed()) window.webContents.send('serial:text', text)
+    }
+  )
   onLanguageState((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('language:state', state)
   })
@@ -93,6 +106,7 @@ function createWindow(): void {
     stopToolTasks()
     stopWatchingDevices()
     stopLanguage()
+    void closeSerial()
     window = null
     sketchRoot = null
     hasUnsaved = false
@@ -150,7 +164,7 @@ function buildMenu(): void {
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
       ]
     },
-    { label: 'Sketch', submenu: [command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload')] },
+    { label: 'Sketch', submenu: [command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload'), command('Serial Monitor', 'CmdOrCtrl+Shift+M', 'serial')] },
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -360,15 +374,52 @@ function registerIpc(): void {
     assertTrusted(event)
     return verifySketch(openRoot(), boardForBuild())
   })
-  ipcMain.handle('build:upload', (event, port: unknown) => {
+  ipcMain.handle('build:upload', async (event, wanted: unknown) => {
     const target = assertTrusted(event)
+    const port = String(wanted)
     // Only ports found on this computer reach the command line.
     if (!deviceState().devices.some((device) => device.connected && device.address === port)) {
       throw new Error('That device is no longer connected.')
     }
-    return uploadSketch(openRoot(), boardForBuild(), String(port), () => {
-      if (!target.isDestroyed()) target.webContents.send('build:uploading')
+    let after = port
+    let reserved = false
+    try {
+      const result = await uploadSketch(openRoot(), boardForBuild(), port, async () => {
+        reserved = true
+        await reservePort(port)
+        if (!target.isDestroyed()) target.webContents.send('build:uploading')
+      })
+      after = result.upload?.port ?? port
+      return result
+    } finally {
+      if (reserved) releasePort(after)
+    }
+  })
+  ipcMain.handle('serial:state', (event) => {
+    assertTrusted(event)
+    return serialState()
+  })
+  ipcMain.handle('serial:open', (event, port: unknown, baud: unknown) => {
+    assertTrusted(event)
+    return openSerial(String(port), Number(baud))
+  })
+  ipcMain.handle('serial:close', (event) => {
+    assertTrusted(event)
+    return closeSerial()
+  })
+  ipcMain.handle('serial:send', (event, text: unknown) => {
+    assertTrusted(event)
+    sendSerial(String(text))
+  })
+  ipcMain.handle('serial:save', async (event, text: unknown) => {
+    const name = sketchRoot ? `${basename(sketchRoot)}-serial.txt` : 'serial.txt'
+    const { canceled, filePath } = await dialog.showSaveDialog(assertTrusted(event), {
+      title: 'Save Log',
+      defaultPath: join(app.getPath('documents'), name)
     })
+    if (canceled || !filePath) return false
+    await writeFile(filePath, String(text), 'utf8')
+    return true
   })
   ipcMain.on('build:stop', (event) => {
     assertTrusted(event)
@@ -401,6 +452,7 @@ app.on('before-quit', () => {
   quitting = true
 })
 process.on('exit', () => {
+  void closeSerial()
   stopLanguage()
   stopWatchingDevices()
   stopToolTasks()

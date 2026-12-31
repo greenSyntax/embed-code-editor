@@ -215,12 +215,12 @@ export const verifySketch = (sketchRoot: string, board: Board): Promise<BuildRes
 
 /** Compiles the sketch and, if that works, sends it to the board. */
 export const uploadSketch = (
-  sketchRoot: string, board: Board, port: string, onSending: () => void
+  sketchRoot: string, board: Board, port: string, onSending: () => Promise<void>
 ): Promise<BuildResult> =>
   oneAtATime(async () => {
     const root = await realpath(sketchRoot)
     const build = await compile(root, board)
     if (build.status !== 'ok') return build
-    onSending()
+    await onSending()
     return { ...build, upload: await send(root, board, port) }
   })

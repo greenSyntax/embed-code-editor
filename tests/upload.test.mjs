@@ -79,7 +79,7 @@ test('never picks an unknown USB device by itself', { skip }, async () => {
   await emit('add', GADGET)
   await button('1 device connected').waitFor()
   await button('Upload').click()
-  await toast('Choose the device to upload to')
+  await toast('Choose the device to use')
   assert.equal(await page.locator('.device[aria-pressed="true"]').count(), 0)
   assert.equal(await page.locator('.status').innerText(), '')
 })

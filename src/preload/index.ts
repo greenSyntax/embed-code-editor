@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DeviceState, EmbedApi, LanguageState, MenuCommand, ToolProgress } from '../shared/api'
+import type { DeviceState, EmbedApi, LanguageState, MenuCommand, SerialState, ToolProgress } from '../shared/api'
 
 const api: EmbedApi = {
   platform: process.platform,
@@ -54,6 +54,21 @@ const api: EmbedApi = {
     return () => ipcRenderer.removeListener('build:uploading', handler)
   },
   stopBuild: () => ipcRenderer.send('build:stop'),
+  serialState: () => ipcRenderer.invoke('serial:state'),
+  onSerialState: (listener) => {
+    const handler = (_event: unknown, state: SerialState): void => listener(state)
+    ipcRenderer.on('serial:state', handler)
+    return () => ipcRenderer.removeListener('serial:state', handler)
+  },
+  onSerialText: (listener) => {
+    const handler = (_event: unknown, text: string): void => listener(text)
+    ipcRenderer.on('serial:text', handler)
+    return () => ipcRenderer.removeListener('serial:text', handler)
+  },
+  openSerial: (port, baud) => ipcRenderer.invoke('serial:open', port, baud),
+  closeSerial: () => ipcRenderer.invoke('serial:close'),
+  sendSerial: (text) => ipcRenderer.invoke('serial:send', text),
+  saveSerialLog: (text) => ipcRenderer.invoke('serial:save', text),
   setUnsaved: (value) => ipcRenderer.send('unsaved:set', value),
   askUnsaved: (path) => ipcRenderer.invoke('unsaved:ask', path),
   closeWindow: () => ipcRenderer.send('window:close'),

@@ -160,6 +160,29 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .problem small { display: block; color: var(--muted); font-size: 12px; }
 .place { flex: none; margin-left: auto; color: var(--muted); }
 
+.serial { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.serial-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 16px 6px; }
+.serial-bar select { height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--control); color: inherit; font: inherit; font-size: 12px; }
+.serial-bar .field { display: flex; flex: 0 1 170px; align-items: center; gap: 6px; min-width: 120px; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--muted); }
+.serial-bar .field:focus-within { outline: 1px solid #8a92ff; }
+.serial-bar .field.wide { flex: 1 1 200px; }
+.field svg, .field small { flex: none; }
+.field input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 12px 'Fira Code', monospace; font-variant-ligatures: none; user-select: text; }
+.serial-bar .icon { color: var(--muted); }
+.serial-bar .icon[aria-pressed='true'] { background: var(--control); color: var(--text); }
+.serial-bar .icon:disabled { opacity: 0.4; }
+.serial-tools { display: flex; gap: 2px; margin-left: auto; }
+.serial-status { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 12px; }
+form.serial-bar { padding: 6px 16px 8px; }
+.log { flex: 1; min-height: 0; overflow: auto; font: 12px/1.7 'Fira Code', monospace; font-variant-ligatures: none; user-select: text; }
+.log p { padding: 2px 16px; color: var(--muted); }
+.log-line { display: flex; gap: 12px; min-height: 1.7em; padding: 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-line > span { min-width: 0; }
+.log-line time { flex: none; color: var(--muted); }
+.log-line[data-sent='true'] { color: #8a92ff; }
+.log-line[data-current='true'] { background: var(--control); }
+.log mark { border-radius: 2px; background: #6b5a1e; color: inherit; }
+
 .actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
 .action { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--control); }
 .action.primary { background: var(--accent); }

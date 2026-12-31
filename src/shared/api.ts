@@ -125,6 +125,21 @@ export interface UploadResult {
   port: string
 }
 
+/** Serial speeds that Arduino's monitor tool offers. */
+export const BAUD_RATES = [
+  300, 600, 750, 1200, 2400, 4800, 9600, 19200, 31250, 38400, 57600, 74880, 115200,
+  230400, 250000, 460800, 500000, 921600, 1000000, 2000000
+]
+
+export interface SerialState {
+  /** Waiting means it will connect by itself, once the board is back or an upload is done. */
+  status: 'off' | 'connecting' | 'connected' | 'waiting'
+  port: string | null
+  baud: number | null
+  /** Why it stopped, if it wasn't asked to. */
+  error: string | null
+}
+
 export interface LanguageState {
   status: 'off' | 'starting' | 'ready'
   /** Why it is off, when there is something the person can do about it. */
@@ -147,6 +162,7 @@ export type MenuCommand =
   | 'search'
   | 'verify'
   | 'upload'
+  | 'serial'
   | 'move-console'
   | 'toggle-pane'
   | 'request-close'
@@ -196,6 +212,15 @@ export interface EmbedApi {
   /** Called when compiling is done and sending begins. */
   onUploading(listener: () => void): () => void
   stopBuild(): void
+  serialState(): Promise<SerialState>
+  onSerialState(listener: (state: SerialState) => void): () => void
+  /** Text from the board, in pieces that can end anywhere. */
+  onSerialText(listener: (text: string) => void): () => void
+  openSerial(port: string, baud: number): Promise<void>
+  closeSerial(): Promise<void>
+  sendSerial(text: string): Promise<void>
+  /** Asks where to save the log. Resolves to false if the person cancels. */
+  saveSerialLog(text: string): Promise<boolean>
   setUnsaved(hasUnsaved: boolean): void
   askUnsaved(path: string): Promise<UnsavedChoice>
   closeWindow(): void

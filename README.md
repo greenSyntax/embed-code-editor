@@ -6,7 +6,7 @@
 
 A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
 
-> **Early development.** You can write, compile and upload sketches today. Uploading has been tested only with a simulated Arduino Uno. The Serial Monitor is not built yet.
+> **Early development.** You can write, compile and upload sketches today. Uploading and the Serial Monitor have been tested only with a simulated Arduino Uno.
 
 ![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
 
@@ -18,13 +18,13 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch, jump to errors, and see flash and RAM use
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
+- **Serial Monitor:** read and send messages, filter lines by how they start, search, and save the log
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
 - **Devices:** see USB boards as they are plugged in and unplugged
 
 ## Planned
 
-- Serial Monitor with log filters
 - Board options, such as ESP32 flash size and partitions
 - Library examples and older library versions
 - Go to Definition and errors while typing

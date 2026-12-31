@@ -24,7 +24,7 @@ function Row({ device, selected, onChoose }: RowProps): React.JSX.Element {
         className="device"
         aria-pressed={selected}
         disabled={!device.connected}
-        title={device.connected ? 'Upload to this device' : undefined}
+        title={device.connected ? 'Use this device' : undefined}
         onClick={() => onChoose(device.address)}
       >
         <i className="light" data-on={device.connected} aria-hidden />
@@ -60,7 +60,7 @@ export function Devices({ state, selected, onChoose }: Props): React.JSX.Element
   return (
     <>
       {state.error && <p className="empty" role="status">{state.error}</p>}
-      {usb.some((device) => device.connected) && !selected && <p className="empty">Choose the device to upload to.</p>}
+      {usb.some((device) => device.connected) && !selected && <p className="empty">Choose the device to use.</p>}
       {usb.length > 0 && <ul aria-label="USB devices">{usb.map(row)}</ul>}
       {!usb.some((device) => device.connected) && (
         <p className="empty">
