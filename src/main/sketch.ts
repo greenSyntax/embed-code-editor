@@ -1,0 +1,104 @@
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import type { Sketch } from '../shared/api'
+
+const SOURCE_EXTENSIONS = new Set([
+  '.ino', '.pde', '.h', '.hh', '.hpp', '.c', '.cc', '.cpp', '.cxx', '.s', '.md', '.txt', '.json', '.csv'
+])
+const SKIPPED_FOLDERS = new Set(['node_modules', 'build'])
+const MAX_FILES = 500
+const MAX_DEPTH = 6
+const MAX_FILE_BYTES = 5 * 1024 * 1024
+
+const TEMPLATE = `void setup() {
+  // Runs once when the board starts.
+
+}
+
+void loop() {
+  // Runs again and again.
+
+}
+`
+
+function isInside(root: string, target: string): boolean {
+  const path = relative(root, target)
+  return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+}
+
+/** Resolves a sketch-relative path, refusing anything that leaves the sketch, symlinks included. */
+async function resolveInside(root: string, path: string): Promise<string> {
+  const target = join(root, path)
+  const parent = await realpath(dirname(target))
+  const real = await realpath(target).catch(() => join(parent, basename(target)))
+  if (!isInside(root, real)) throw new Error('That file is outside the open sketch.')
+  return real
+}
+
+async function listFiles(root: string): Promise<string[]> {
+  const files: string[] = []
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    const entries = await readdir(join(root, folder), { withFileTypes: true })
+    for (const entry of entries) {
+      if (files.length >= MAX_FILES || entry.name.startsWith('.')) continue
+      const path = folder ? `${folder}/${entry.name}` : entry.name
+      if (entry.isDirectory()) {
+        if (depth < MAX_DEPTH && !SKIPPED_FOLDERS.has(entry.name)) await walk(path, depth + 1)
+      } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+        files.push(path)
+      }
+    }
+  }
+  await walk('', 0)
+  return files
+}
+
+/** Loads a sketch from its folder or from any file directly inside it. */
+export async function loadSketch(selected: string): Promise<Sketch> {
+  const folder = (await stat(selected)).isDirectory() ? selected : dirname(selected)
+  const root = await realpath(folder)
+  const name = basename(root)
+  const files = await listFiles(root)
+  const main = `${name}.ino`
+  const rank = (path: string): number =>
+    path === main ? 0 : path.includes('/') ? 3 : path.endsWith('.ino') ? 1 : 2
+  files.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+  if (!files.some((path) => path.endsWith('.ino'))) {
+    throw new Error(`"${name}" has no .ino file, so it isn't an Arduino sketch.`)
+  }
+  return { name, root, files }
+}
+
+export async function createSketch(folder: string): Promise<Sketch> {
+  const name = basename(folder)
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$/.test(name)) {
+    throw new Error('Sketch names can use letters, numbers, dashes, dots and underscores, with no spaces.')
+  }
+  await mkdir(folder).catch((error: NodeJS.ErrnoException) => {
+    throw error.code === 'EEXIST' ? new Error(`"${name}" already exists. Choose another name.`) : error
+  })
+  await writeFile(join(folder, `${name}.ino`), TEMPLATE, { flag: 'wx' })
+  return loadSketch(folder)
+}
+
+export async function createFile(root: string, path: string): Promise<Sketch> {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(path) || !SOURCE_EXTENSIONS.has(extname(path).toLowerCase())) {
+    throw new Error('Use a name like sensor.cpp or sensor.h, with no spaces.')
+  }
+  await writeFile(await resolveInside(root, path), '', { flag: 'wx' }).catch(
+    (error: NodeJS.ErrnoException) => {
+      throw error.code === 'EEXIST' ? new Error(`"${path}" already exists.`) : error
+    }
+  )
+  return loadSketch(root)
+}
+
+export async function readSketchFile(root: string, path: string): Promise<string> {
+  const target = await resolveInside(root, path)
+  if ((await stat(target)).size > MAX_FILE_BYTES) throw new Error(`"${path}" is too large to open.`)
+  return readFile(target, 'utf8')
+}
+
+export async function writeSketchFile(root: string, path: string, content: string): Promise<void> {
+  await writeFile(await resolveInside(root, path), content, 'utf8')
+}

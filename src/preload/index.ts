@@ -1,0 +1,49 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { DeviceState, EmbedApi, MenuCommand, ToolProgress } from '../shared/api'
+
+const api: EmbedApi = {
+  platform: process.platform,
+  currentSketch: () => ipcRenderer.invoke('sketch:current'),
+  openSketch: () => ipcRenderer.invoke('sketch:open'),
+  newSketch: () => ipcRenderer.invoke('sketch:new'),
+  createFile: (path) => ipcRenderer.invoke('file:create', path),
+  readFile: (path) => ipcRenderer.invoke('file:read', path),
+  writeFile: (path, content) => ipcRenderer.invoke('file:write', path, content),
+  boards: () => ipcRenderer.invoke('boards:list'),
+  refreshBoards: () => ipcRenderer.invoke('boards:refresh'),
+  chooseBoard: (board) => ipcRenderer.invoke('boards:choose', board),
+  installPackage: (id) => ipcRenderer.invoke('boards:install', id),
+  removePackage: (id) => ipcRenderer.invoke('boards:remove', id),
+  addBoardSource: (url) => ipcRenderer.invoke('boards:add-source', url),
+  removeBoardSource: (url) => ipcRenderer.invoke('boards:remove-source', url),
+  libraries: () => ipcRenderer.invoke('libraries:list'),
+  refreshLibraries: () => ipcRenderer.invoke('libraries:refresh'),
+  searchLibraries: (query) => ipcRenderer.invoke('libraries:search', query),
+  installLibrary: (name) => ipcRenderer.invoke('libraries:install', name),
+  importLibrary: () => ipcRenderer.invoke('libraries:import'),
+  removeLibrary: (name) => ipcRenderer.invoke('libraries:remove', name),
+  cancelToolChange: () => ipcRenderer.send('tools:cancel'),
+  onToolProgress: (listener) => {
+    const handler = (_event: unknown, progress: ToolProgress): void => listener(progress)
+    ipcRenderer.on('tools:progress', handler)
+    return () => ipcRenderer.removeListener('tools:progress', handler)
+  },
+  devices: () => ipcRenderer.invoke('devices:list'),
+  onDevices: (listener) => {
+    const handler = (_event: unknown, state: DeviceState): void => listener(state)
+    ipcRenderer.on('devices', handler)
+    return () => ipcRenderer.removeListener('devices', handler)
+  },
+  verify: () => ipcRenderer.invoke('build:verify'),
+  stopBuild: () => ipcRenderer.send('build:stop'),
+  setUnsaved: (value) => ipcRenderer.send('unsaved:set', value),
+  askUnsaved: (path) => ipcRenderer.invoke('unsaved:ask', path),
+  closeWindow: () => ipcRenderer.send('window:close'),
+  onMenu: (listener) => {
+    const handler = (_event: unknown, command: MenuCommand): void => listener(command)
+    ipcRenderer.on('menu', handler)
+    return () => ipcRenderer.removeListener('menu', handler)
+  }
+}
+
+contextBridge.exposeInMainWorld('embed', api)

@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import { Plus, RefreshCw, X } from 'lucide-react'
+import type { Board, BoardPackage, BoardsState } from '../../shared/api'
+import { sizeText, TaskStatus, useTask } from './task'
+
+interface Props {
+  state: BoardsState | null
+  query: string
+  onChange: (state: BoardsState) => void
+  onError: (error: unknown) => void
+}
+
+export function Boards({ state, query, onChange, onError }: Props): React.JSX.Element {
+  const { task, progress, run } = useTask(onChange, onError)
+  const [address, setAddress] = useState('')
+  const needsRefresh = state?.needsRefresh
+  useEffect(() => {
+    if (needsRefresh) void run('Getting the list of boards', window.embed.refreshBoards)
+  }, [needsRefresh, run])
+
+  if (!state) return <p className="empty">Loading boards…</p>
+
+  const words = query.trim().toLowerCase()
+  const has = (text: string): boolean => text.toLowerCase().includes(words)
+  const matches = (item: BoardPackage): boolean =>
+    has(item.name) || has(item.id) || has(item.maintainer) || [...item.boardNames, ...item.boards.map((board) => board.name)].some(has)
+  const shown = words ? state.packages.filter(matches) : state.packages
+  const installed = shown.filter((item) => item.installed)
+  const available = shown.filter((item) => !item.installed)
+  const popular = words ? available : available.filter((item) => item.featured)
+  const others = words ? [] : available.filter((item) => !item.featured)
+
+  const choose = (board: Board): void =>
+    void run('Choosing board', async () => {
+      await window.embed.chooseBoard(board)
+      return { ...state, board }
+    })
+
+  const install = (item: BoardPackage): React.JSX.Element => (
+    <li key={item.id} className="package">
+      <strong>{item.name}</strong>
+      <small>{item.maintainer} · {item.latest}{item.downloadBytes ? ` · about ${sizeText(item.downloadBytes)}` : ''}</small>
+      <button className="small" disabled={!!task} aria-label={`Install ${item.name}`}
+        onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), true)}>
+        Install
+      </button>
+    </li>
+  )
+
+  return (
+    <div className="boards">
+      <TaskStatus task={task} progress={progress} />
+
+      <h2>Installed</h2>
+      {installed.length === 0 && <p className="empty">{words ? 'No installed boards match.' : 'No board packages installed yet.'}</p>}
+      {installed.map((item) => {
+        const boards = words && !has(item.name) ? item.boards.filter((board) => has(board.name)) : item.boards
+        return (
+          <details key={`${item.id}-${words !== ''}`} open={words !== '' || item.boards.some((board) => board.fqbn === state.board?.fqbn)}>
+            <summary>{item.name} <small>{item.installed}</small></summary>
+            <div className="package-actions">
+              {item.latest && item.latest !== item.installed && (
+                <button className="small" disabled={!!task} onClick={() => void run(`Installing ${item.name}`, () => window.embed.installPackage(item.id), true)}>
+                  Update to {item.latest}
+                </button>
+              )}
+              <button className="small" disabled={!!task} aria-label={`Remove ${item.name}`}
+                onClick={() => void run(`Removing ${item.name}`, () => window.embed.removePackage(item.id))}>
+                Remove
+              </button>
+            </div>
+            <ul>
+              {boards.map((board) => (
+                <li key={board.fqbn}>
+                  <button className="file" title={board.fqbn} aria-current={board.fqbn === state.board?.fqbn} onClick={() => choose(board)}>
+                    <span>{board.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )
+      })}
+
+      {popular.length > 0 && <><h2>{words ? 'Available' : 'Popular'}</h2><ul>{popular.map(install)}</ul></>}
+      {others.length > 0 && <details><summary>More packages ({others.length})</summary><ul>{others.map(install)}</ul></details>}
+
+      <h2>
+        Custom packages
+        <button className="icon" title="Update package lists" aria-label="Update package lists" disabled={!!task}
+          onClick={() => void run('Updating package lists', window.embed.refreshBoards)}>
+          <RefreshCw size={14} />
+        </button>
+      </h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (address.trim()) void run('Adding package list', () => window.embed.addBoardSource(address)).then((ok) => ok && setAddress(''))
+        }}
+      >
+        <input value={address} placeholder="https://…/package_…_index.json" aria-label="Board package address" onChange={(event) => setAddress(event.target.value)} />
+        <button className="icon" aria-label="Add package address" disabled={!!task}><Plus size={16} /></button>
+      </form>
+      <p className="empty"><small>Packages include programs that run on your computer. Add only addresses you trust.</small></p>
+      <ul>
+        {state.sources.map((url) => (
+          <li key={url} className="source">
+            <span title={url}>{url}</span>
+            <button className="icon" aria-label={`Remove ${url}`} disabled={!!task} onClick={() => void run('Removing package list', () => window.embed.removeBoardSource(url))}><X size={14} /></button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

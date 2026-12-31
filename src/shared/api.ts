@@ -1,0 +1,160 @@
+export interface Sketch {
+  name: string
+  root: string
+  /** Paths relative to root, using forward slashes. The main .ino file comes first. */
+  files: string[]
+}
+
+export interface Board {
+  name: string
+  fqbn: string
+}
+
+/** Used until the person chooses a board. */
+export const DEFAULT_BOARD: Board = { name: 'Arduino Uno', fqbn: 'arduino:avr:uno' }
+
+export interface BoardPackage {
+  id: string
+  name: string
+  maintainer: string
+  /** Installed version, or null. */
+  installed: string | null
+  latest: string
+  /** Approximate download size, when it isn't installed and the size is known. */
+  downloadBytes: number | null
+  featured: boolean
+  /** Names listed by the package, for search before it is installed. */
+  boardNames: string[]
+  /** Boards that can be chosen. Empty until the package is installed. */
+  boards: Board[]
+}
+
+export interface BoardsState {
+  board: Board | null
+  packages: BoardPackage[]
+  /** Package addresses added by the person. */
+  sources: string[]
+  needsRefresh: boolean
+}
+
+export interface ToolProgress {
+  text: string
+  percent: number | null
+}
+
+export interface InstalledLibrary {
+  name: string
+  version: string
+  author: string
+  sentence: string
+  /** Headers to include in a sketch. */
+  includes: string[]
+  /** Newer version in the catalog, or null. */
+  update: string | null
+}
+
+export interface CatalogLibrary {
+  name: string
+  version: string
+  author: string
+  sentence: string
+  size: number
+  /** Other libraries that are installed with it. */
+  dependencies: string[]
+}
+
+export interface LibrariesState {
+  installed: InstalledLibrary[]
+  /** Number of libraries that can be searched. */
+  catalogSize: number
+  needsRefresh: boolean
+}
+
+export interface Device {
+  /** The port, such as COM3 or /dev/cu.usbserial-0001. */
+  address: string
+  name: string
+  /** False for ports built into the computer, such as Bluetooth. */
+  usb: boolean
+  usbId: string | null
+  serialNumber: string | null
+  connected: boolean
+}
+
+export interface DeviceState {
+  devices: Device[]
+  error: string | null
+}
+
+export interface Problem {
+  /** Path inside the sketch, or null when the problem is in a library or core file. */
+  path: string | null
+  file: string
+  line: number
+  column: number
+  severity: 'error' | 'warning'
+  message: string
+  hint: string | null
+  /** The header that no installed library provides, if that is the problem. */
+  missingHeader: string | null
+}
+
+export interface MemoryUse {
+  used: number
+  max: number
+}
+
+export interface BuildResult {
+  status: 'ok' | 'failed' | 'stopped'
+  output: string
+  problems: Problem[]
+  flash: MemoryUse | null
+  ram: MemoryUse | null
+}
+
+export type MenuCommand =
+  | 'new-sketch'
+  | 'open-sketch'
+  | 'save'
+  | 'close-tab'
+  | 'search'
+  | 'verify'
+  | 'request-close'
+
+export type UnsavedChoice = 'save' | 'discard' | 'cancel'
+
+export interface EmbedApi {
+  platform: string
+  /** The sketch already open in this window, if any. */
+  currentSketch(): Promise<Sketch | null>
+  openSketch(): Promise<Sketch | null>
+  newSketch(): Promise<Sketch | null>
+  createFile(path: string): Promise<Sketch>
+  readFile(path: string): Promise<string>
+  writeFile(path: string, content: string): Promise<void>
+  boards(): Promise<BoardsState>
+  refreshBoards(): Promise<BoardsState>
+  chooseBoard(board: Board): Promise<void>
+  installPackage(id: string): Promise<BoardsState>
+  /** Resolves to null if the person decides to keep it. */
+  removePackage(id: string): Promise<BoardsState | null>
+  addBoardSource(url: string): Promise<BoardsState>
+  removeBoardSource(url: string): Promise<BoardsState>
+  libraries(): Promise<LibrariesState>
+  refreshLibraries(): Promise<LibrariesState>
+  searchLibraries(query: string): Promise<CatalogLibrary[]>
+  installLibrary(name: string): Promise<LibrariesState>
+  /** Resolves to null if the person cancels. */
+  importLibrary(): Promise<LibrariesState | null>
+  removeLibrary(name: string): Promise<LibrariesState | null>
+  cancelToolChange(): void
+  onToolProgress(listener: (progress: ToolProgress) => void): () => void
+  devices(): Promise<DeviceState>
+  onDevices(listener: (state: DeviceState) => void): () => void
+  verify(): Promise<BuildResult>
+  stopBuild(): void
+  setUnsaved(hasUnsaved: boolean): void
+  askUnsaved(path: string): Promise<UnsavedChoice>
+  closeWindow(): void
+  onMenu(listener: (command: MenuCommand) => void): () => void
+}

@@ -1,0 +1,72 @@
+<img src="build/icon.png" width="96" alt="">
+
+# Embed Code Editor
+
+A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
+
+> **Early development.** You can write and compile sketches today. Uploading to a board and the Serial Monitor are not built yet.
+
+## What works
+
+- **Editor:** create and open sketches, edit in tabs, search files, and Arduino/C++ syntax colors
+- **Verify:** compile a sketch, jump to errors, and see flash and RAM use
+- **Boards:** install, update and remove board packages, or add a manufacturer's own package address
+- **Libraries:** search, install, update and remove libraries, or import a ZIP file
+- **Devices:** see USB boards as they are plugged in and unplugged
+
+## Planned
+
+- Upload to a board
+- Serial Monitor with log filters
+- Board options, such as ESP32 flash size and partitions
+- Library examples and older library versions
+- Autocomplete, then a breakpoint debugger
+- Installers for macOS, then Windows and Linux
+
+## Run it
+
+Development happens on macOS with Apple Silicon. Windows and Linux are planned and have not been tested.
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```bash
+git clone https://github.com/greenSyntax/embed-code-editor.git
+cd embed-code-editor
+npm install
+npm run setup
+npm run dev
+```
+
+`npm run setup` downloads arduino-cli, checks it against a pinned checksum, and installs the Arduino AVR package (Uno, Nano, Mega). It uses about 420 MB, all inside the project folder. Other boards can be installed from the Boards screen.
+
+On Apple Silicon Macs, the Arduino AVR compiler needs Rosetta:
+
+```bash
+softwareupdate --install-rosetta
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the app and reloads it as you edit |
+| `npm run build` | Checks types and builds the app into `out/` |
+| `npm test` | Builds the app and runs the tests. Needs `npm run setup` first, and Python 3 |
+| `npm run icon` | Redraws the app icon from `Assets/Images` |
+
+## Project layout
+
+| Folder | Contents |
+|---|---|
+| `src/main` | Files, builds, boards, libraries and device detection |
+| `src/preload` | The limited set of actions the interface may use |
+| `src/renderer` | The interface |
+| `src/shared` | Types used by all three |
+| `tests` | Tests that drive the real app |
+
+Syntax colors are in `src/renderer/src/syntax.ts`.
+
+## Third-party software
+
+- Fira Code and Open Sans are included under the SIL Open Font License. See the `OFL.txt` file beside each font.
+- arduino-cli is downloaded by the setup script, not included here. It is licensed under GPL-3.0.

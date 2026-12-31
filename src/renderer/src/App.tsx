@@ -1,0 +1,512 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Bug, Check, ChevronDown, CircleAlert, CircuitBoard, Cpu, File, FileCode, FolderOpen, LibraryBig, Plus, Search, Settings, Square, TriangleAlert, Usb, X
+} from 'lucide-react'
+import type {
+  BoardsState, BuildResult, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
+} from '../../shared/api'
+import { Boards } from './Boards'
+import { Devices } from './Devices'
+import { Libraries } from './Libraries'
+import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
+
+interface Tab {
+  path: string
+  model: editor.ITextModel
+  savedVersion: number
+  view: editor.ICodeEditorViewState | null
+}
+
+type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'debugger' | 'settings'
+
+const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
+  { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
+  { id: 'devices', label: 'Devices', icon: Usb, empty: '' },
+  { id: 'boards', label: 'Boards', icon: CircuitBoard, empty: '' },
+  { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
+  { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' },
+  { id: 'settings', label: 'Settings', icon: Settings, empty: 'There are no settings to change yet.' }
+]
+
+/** Panels that use the search box for themselves. Elsewhere it searches the sketch's files. */
+const SEARCHES: Partial<Record<Panel, string>> = { boards: 'Search boards', libraries: 'Search libraries' }
+
+const OUTPUT_TABS = ['Output', 'Problems', 'Serial logs'] as const
+
+const memoryText = (label: string, { used, max }: MemoryUse): string =>
+  `${label} ${used.toLocaleString()} of ${max.toLocaleString()} bytes (${Math.round((used / max) * 100)}%)`
+
+const isUnsaved = (tab: Tab): boolean => tab.model.getAlternativeVersionId() !== tab.savedVersion
+
+/** Electron prefixes errors from the main process; show only the part meant for people. */
+const messageOf = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^Error invoking remote method '[^']+': (\w*Error: )?/,
+    ''
+  )
+
+export function App(): React.JSX.Element {
+  const [sketch, setSketch] = useState<Sketch | null>(null)
+  const [paths, setPaths] = useState<string[]>([])
+  const [active, setActive] = useState<string | null>(null)
+  const [unsaved, setUnsaved] = useState<string[]>([])
+  const [panel, setPanel] = useState<Panel>('sketch')
+  const [output, setOutput] = useState<(typeof OUTPUT_TABS)[number]>('Output')
+  const [query, setQuery] = useState('')
+  const [newFile, setNewFile] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [boards, setBoards] = useState<BoardsState | null>(null)
+  const [libraries, setLibraries] = useState<LibrariesState | null>(null)
+  const [ports, setPorts] = useState<DeviceState>({ devices: [], error: null })
+  const [building, setBuilding] = useState(false)
+  const [result, setResult] = useState<BuildResult | null>(null)
+
+  const host = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const code = useRef<editor.IStandaloneCodeEditor | null>(null)
+  // Tabs hold Monaco models, so they live outside React state.
+  const tabs = useRef(new Map<string, Tab>())
+  const current = useRef<string | null>(null)
+  const busy = useRef(false)
+  const problems = useRef<Problem[]>([])
+  // Changes with every build or sketch switch, so a late result can be ignored.
+  const buildId = useRef(0)
+  const buildActive = useRef(false)
+
+  const refresh = useCallback(() => {
+    const all = [...tabs.current.values()]
+    const changed = all.filter(isUnsaved).map((tab) => tab.path)
+    setPaths(all.map((tab) => tab.path))
+    setUnsaved((before) => (before.join('\n') === changed.join('\n') ? before : changed))
+    window.embed.setUnsaved(changed.length > 0)
+  }, [])
+
+  const showResult = useCallback((next: BuildResult | null) => {
+    problems.current = next?.problems ?? []
+    for (const tab of tabs.current.values()) {
+      markProblems(tab.model, problems.current.filter((problem) => problem.path === tab.path))
+    }
+    setResult(next)
+  }, [])
+
+  const show = useCallback((path: string | null) => {
+    const instance = code.current
+    if (!instance) return
+    const previous = current.current ? tabs.current.get(current.current) : undefined
+    if (previous) previous.view = instance.saveViewState()
+    const tab = path ? tabs.current.get(path) : undefined
+    current.current = tab?.path ?? null
+    instance.setModel(tab?.model ?? null)
+    if (tab) {
+      if (tab.view) instance.restoreViewState(tab.view)
+      instance.focus()
+    }
+    setActive(tab?.path ?? null)
+  }, [])
+
+  const open = useCallback(
+    async (path: string) => {
+      if (!tabs.current.has(path)) {
+        const text = await window.embed.readFile(path)
+        // A second click may have opened it while the file was loading.
+        if (!tabs.current.has(path)) {
+          const model = createModel(path, text)
+          tabs.current.set(path, { path, model, savedVersion: model.getAlternativeVersionId(), view: null })
+          markProblems(model, problems.current.filter((problem) => problem.path === path))
+          model.onDidChangeContent(refresh)
+          refresh()
+        }
+      }
+      show(path)
+    },
+    [refresh, show]
+  )
+
+  const save = useCallback(
+    async (path: string) => {
+      const tab = tabs.current.get(path)
+      if (!tab || !isUnsaved(tab)) return
+      const version = tab.model.getAlternativeVersionId()
+      await window.embed.writeFile(path, tab.model.getValue())
+      tab.savedVersion = version
+      refresh()
+    },
+    [refresh]
+  )
+
+  /** Offers to save each unsaved file. Returns false if the person cancels. */
+  const settle = useCallback(
+    async (list: string[]): Promise<boolean> => {
+      for (const path of list) {
+        const tab = tabs.current.get(path)
+        if (!tab || !isUnsaved(tab)) continue
+        const choice = await window.embed.askUnsaved(path)
+        if (choice === 'cancel') return false
+        if (choice === 'save') await save(path)
+      }
+      return true
+    },
+    [save]
+  )
+
+  const drop = useCallback(
+    (path: string) => {
+      const order = [...tabs.current.keys()]
+      const index = order.indexOf(path)
+      if (current.current === path) show(order[index + 1] ?? order[index - 1] ?? null)
+      tabs.current.get(path)?.model.dispose()
+      tabs.current.delete(path)
+      refresh()
+    },
+    [refresh, show]
+  )
+
+  const load = useCallback(
+    async (next: Sketch) => {
+      buildId.current++
+      showResult(null)
+      show(null)
+      for (const tab of tabs.current.values()) tab.model.dispose()
+      tabs.current.clear()
+      refresh()
+      setSketch(next)
+      setPanel('sketch')
+      setQuery('')
+      setNewFile(null)
+      if (next.files[0]) await open(next.files[0])
+    },
+    [open, refresh, show, showResult]
+  )
+
+  /** Runs one action at a time and shows any failure. */
+  const run = useCallback(async (action: () => Promise<unknown>) => {
+    if (busy.current) return
+    busy.current = true
+    setError(null)
+    try {
+      await action()
+    } catch (problem) {
+      setError(messageOf(problem))
+    } finally {
+      busy.current = false
+    }
+  }, [])
+
+  const switchSketch = useCallback(
+    (pick: () => Promise<Sketch | null>) =>
+      run(async () => {
+        if (!(await settle([...tabs.current.keys()]))) return
+        const next = await pick()
+        if (next) await load(next)
+      }),
+    [load, run, settle]
+  )
+
+  const closeTab = useCallback(
+    (path: string) =>
+      run(async () => {
+        if (await settle([path])) drop(path)
+      }),
+    [drop, run, settle]
+  )
+
+  const verify = useCallback(async () => {
+    if (buildActive.current || busy.current || !tabs.current.size) return
+    if (boards && !boards.board) {
+      setPanel('boards')
+      setError('Choose a board first.')
+      return
+    }
+    // The compiler reads from disk, so save first.
+    let saved = false
+    await run(async () => {
+      for (const path of [...tabs.current.keys()]) await save(path)
+      saved = true
+    })
+    if (!saved) return
+    const id = ++buildId.current
+    buildActive.current = true
+    setBuilding(true)
+    showResult(null)
+    setOutput('Output')
+    try {
+      const next = await window.embed.verify()
+      if (id !== buildId.current) return
+      showResult(next)
+      if (next.problems.some((problem) => problem.severity === 'error')) setOutput('Problems')
+    } catch (problem) {
+      if (id === buildId.current) setError(messageOf(problem))
+    } finally {
+      buildActive.current = false
+      setBuilding(false)
+    }
+  }, [boards, run, save, showResult])
+
+  const goTo = (problem: Problem): void => {
+    const { path, line, column } = problem
+    if (!path) return
+    void run(async () => {
+      await open(path)
+      code.current?.setPosition({ lineNumber: line, column })
+      code.current?.revealLineInCenterIfOutsideViewport(line)
+      code.current?.focus()
+    })
+  }
+
+  useEffect(() => {
+    const instance = createEditor(host.current!)
+    code.current = instance
+    void run(async () => {
+      const existing = await window.embed.currentSketch()
+      if (existing) await load(existing)
+    })
+    return () => instance.dispose()
+  }, [load, run])
+
+  useEffect(() => {
+    const actions: Record<MenuCommand, () => void> = {
+      'new-sketch': () => void switchSketch(window.embed.newSketch),
+      'open-sketch': () => void switchSketch(window.embed.openSketch),
+      save: () => {
+        const path = current.current
+        if (path) void run(() => save(path))
+      },
+      'close-tab': () => {
+        if (current.current) void closeTab(current.current)
+      },
+      search: () => {
+        setPanel((now) => (SEARCHES[now] ? now : 'sketch'))
+        search.current?.focus()
+      },
+      verify: () => void verify(),
+      'request-close': () =>
+        void run(async () => {
+          if (await settle([...tabs.current.keys()])) window.embed.closeWindow()
+        })
+    }
+    return window.embed.onMenu((command) => actions[command]())
+  }, [closeTab, run, save, settle, switchSketch, verify])
+
+  useEffect(() => {
+    void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem)))
+  }, [])
+
+  // Loaded on first use, because reading the catalog takes a moment.
+  const wantsLibraries = panel === 'libraries' && !libraries
+  useEffect(() => {
+    if (wantsLibraries) void window.embed.libraries().then(setLibraries, (problem) => setError(messageOf(problem)))
+  }, [wantsLibraries])
+
+  useEffect(() => {
+    const stop = window.embed.onDevices(setPorts)
+    void window.embed.devices().then(setPorts)
+    return stop
+  }, [])
+
+  const showError = (problem: unknown): void => setError(problem === null ? null : messageOf(problem))
+
+  const addFile = (): void => {
+    const name = newFile?.trim()
+    if (!name) return setNewFile(null)
+    void run(async () => {
+      setSketch(await window.embed.createFile(name))
+      setNewFile(null)
+      await open(name)
+    })
+  }
+
+  const matches = sketch?.files.filter((path) => path.toLowerCase().includes(query.toLowerCase())) ?? []
+  const connected = ports.devices.filter((device) => device.usb && device.connected).length
+  const info = PANELS.find((item) => item.id === panel)!
+
+  return (
+    <div className="app">
+      <header className="glass-top drag">
+        <label className="search">
+          <Search size={15} aria-hidden />
+          <input
+            ref={search}
+            value={query}
+            placeholder={SEARCHES[panel] ?? 'Search'}
+            aria-label={SEARCHES[panel] ?? 'Search files'}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              if (!SEARCHES[panel]) setPanel('sketch')
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setQuery('')
+              if (event.key === 'Enter' && panel === 'sketch' && matches[0]) void run(() => open(matches[0]!))
+            }}
+          />
+          <kbd>{window.embed.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
+        </label>
+      </header>
+
+      <nav className="rail" aria-label="Panels">
+        {PANELS.map(({ id, label, icon: Icon }) => (
+          <button key={id} title={label} aria-label={label} aria-pressed={panel === id} onClick={() => { setPanel(id); setQuery('') }}>
+            <Icon size={21} strokeWidth={1.6} />
+          </button>
+        ))}
+      </nav>
+
+      <aside className="sidebar" aria-label={info.label}>
+        <h1>{panel === 'sketch' ? (sketch?.name ?? 'Sketch') : info.label}</h1>
+        {info.empty && <p className="empty">{info.empty}</p>}
+        {/* Stays mounted so an install keeps its progress while another panel is open. */}
+        <div hidden={panel !== 'boards'}>
+          <Boards state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} />
+        </div>
+        <div hidden={panel !== 'libraries'}>
+          <Libraries
+            visible={panel === 'libraries'}
+            state={libraries}
+            query={panel === 'libraries' ? query : ''}
+            onChange={setLibraries}
+            onError={showError}
+            onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
+          />
+        </div>
+        {panel === 'devices' && <Devices state={ports} />}
+        {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
+        {panel === 'sketch' && sketch && (
+          <>
+            <div className="section">
+              <button className="section-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                <ChevronDown size={15} aria-hidden /> Files
+              </button>
+              <button className="icon" title="New file" aria-label="New file" onClick={() => { setExpanded(true); setNewFile('') }}>
+                <Plus size={16} />
+              </button>
+            </div>
+            {expanded && (
+              <ul>
+                {newFile !== null && (
+                  <li>
+                    <input
+                      className="new-file"
+                      autoFocus
+                      value={newFile}
+                      placeholder="sensor.cpp"
+                      aria-label="New file name"
+                      onChange={(event) => setNewFile(event.target.value)}
+                      onBlur={() => { if (!newFile.trim()) setNewFile(null) }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') addFile()
+                        if (event.key === 'Escape') setNewFile(null)
+                      }}
+                    />
+                  </li>
+                )}
+                {matches.map((path) => (
+                  <li key={path}>
+                    <button className="file" aria-current={path === active} title={path} onClick={() => void run(() => open(path))}>
+                      <File size={15} strokeWidth={1.7} aria-hidden />
+                      <span>{path}</span>
+                    </button>
+                  </li>
+                ))}
+                {matches.length === 0 && <li className="empty">No files match.</li>}
+              </ul>
+            )}
+          </>
+        )}
+      </aside>
+
+      <main>
+        <div className="toolbar drag">
+          <button className="pill" title="Choose a board" onClick={() => { setPanel('boards'); setQuery('') }}>
+            <Cpu size={16} aria-hidden /> {boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}
+          </button>
+          <button className="pill" title="Show devices" onClick={() => setPanel('devices')}>
+            <i className="light" data-on={connected > 0} aria-hidden />
+            {connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}
+          </button>
+          {building ? (
+            <button className="action" onClick={() => window.embed.stopBuild()}><Square size={14} aria-hidden /> Stop</button>
+          ) : (
+            sketch && <button className="action primary" title="Save all files and compile" onClick={() => void verify()}><Check size={16} aria-hidden /> Verify</button>
+          )}
+        </div>
+        <div className="tabs">
+          {paths.map((path) => (
+            <div key={path} className="tab" data-active={path === active}>
+              <button aria-current={path === active} title={path} onClick={() => show(path)}>
+                <File size={14} aria-hidden /> {path}
+                {unsaved.includes(path) && <i className="dot" role="img" aria-label="Unsaved changes" />}
+              </button>
+              <button className="icon" aria-label={`Close ${path}`} onClick={() => void closeTab(path)}>
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+        {error && (
+          <div className="error" role="alert">
+            <span>{error}</span>
+            <button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button>
+          </div>
+        )}
+        <div className="editor-area">
+          <div className="editor" ref={host} hidden={!active} />
+          {!active && (
+            <div className="welcome">
+              <h2>{sketch ? 'No file open' : 'Start with a sketch'}</h2>
+              <p>{sketch ? 'Choose a file from the sidebar.' : 'Open an existing Arduino sketch or create a new one.'}</p>
+              {!sketch && (
+                <div>
+                  <button className="primary" onClick={() => void switchSketch(window.embed.openSketch)}><FolderOpen size={16} aria-hidden /> Open sketch</button>
+                  <button onClick={() => void switchSketch(window.embed.newSketch)}><Plus size={16} aria-hidden /> New sketch</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <section className="output" aria-label="Output panel">
+          <div className="output-tabs">
+            {OUTPUT_TABS.map((name) => (
+              <button key={name} aria-pressed={name === output} onClick={() => setOutput(name)}>
+                {name}
+                {name === 'Problems' && !!result?.problems.length && <span className="count">{result.problems.length}</span>}
+              </button>
+            ))}
+            <span className="status" role="status" data-status={building ? 'building' : result?.status}>
+              {building ? 'Verifying…' : result && { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[result.status]}
+            </span>
+          </div>
+          <div className="output-body">
+            {output === 'Output' && result?.flash && result.ram && (
+              <p>{memoryText('Flash', result.flash)} · {memoryText('RAM', result.ram)}</p>
+            )}
+            {output === 'Output' && (
+              <pre>{building ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…` : (result?.output ?? 'Build output will appear here.')}</pre>
+            )}
+            {output === 'Problems' && !result?.problems.length && (
+              <p>{result?.status === 'failed' ? 'The build failed. See Output for details.' : 'No problems.'}</p>
+            )}
+            {output === 'Problems' && result?.problems.map((problem, index) => (
+              <div key={index} className="problem-row">
+              <button className="problem" disabled={!problem.path} onClick={() => goTo(problem)}>
+                {problem.severity === 'error' ? <CircleAlert size={15} aria-label="Error" /> : <TriangleAlert size={15} aria-label="Warning" />}
+                <span>{problem.message}{problem.hint && <small>{problem.hint}</small>}</span>
+                <span className="place">{problem.path ?? problem.file}:{problem.line}</span>
+              </button>
+              {problem.missingHeader && (
+                <button className="small" onClick={() => {
+                  setPanel('libraries')
+                  setQuery(problem.missingHeader!.split('/').pop()!.replace(/\.\w+$/, ''))
+                }}>
+                  Find library
+                </button>
+              )}
+              </div>
+            ))}
+            {output === 'Serial logs' && <p>Messages from your board will appear here.</p>}
+          </div>
+        </section>
+      </main>
+    </div>
+  )
+}
