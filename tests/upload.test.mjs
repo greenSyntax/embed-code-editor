@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,11 +42,13 @@ const uploaders = (port) => {
   }
 }
 
-/** The program inside a compiled .hex file. */
-async function compiled() {
+async function buildFile(name) {
   const builds = join(temp, 'test profile', 'builds')
-  const [build] = await readdir(builds)
-  const lines = (await readFile(join(builds, build, 'Blink.ino.hex'), 'utf8')).split('\n')
+  return (await readdir(builds)).map((build) => join(builds, build, name)).find((path) => existsSync(path))
+}
+/** The program inside a compiled .hex file. */
+async function compiled(name = 'Blink.ino.hex') {
+  const lines = (await readFile(await buildFile(name), 'utf8')).split('\n')
   return Buffer.concat(lines.filter((line) => line.slice(7, 9) === '00').map((line) => Buffer.from(line.slice(9, 9 + 2 * parseInt(line.slice(1, 3), 16)), 'hex')))
 }
 
@@ -121,12 +124,42 @@ test('Run verifies, then uploads, and shows the current step', { skip }, async (
   await status('Uploaded')
   await button('Run').waitFor()
   assert.deepEqual(await page.evaluate(() => window.steps), [
-    'Run',
+    'Flush Run',
     'Verifying… Stop',
     'Uploading… Stop',
-    'Run'
+    'Flush Run'
   ])
   assert.ok((await stat(flash)).size)
+  await unplug()
+})
+
+test('Flush clears the board and leaves the code alone', { skip }, async () => {
+  await button('Flush').click()
+  await toast('Choose the device to use')
+  const { flash, unplug } = await plugIn()
+  await page.locator('.view-line').first().click()
+  await page.keyboard.press('Home')
+  await page.keyboard.type('// draft ')
+  const code = await readFile(join(root, 'Blink.ino'), 'utf8')
+  if (process.env.SCREENSHOT_FLUSH) await page.screenshot({ path: `${process.env.SCREENSHOT_FLUSH}-1.png`, animations: 'disabled' })
+  await button('Flush').click()
+  await page.locator('.step', { hasText: 'Flushing…' }).waitFor()
+  await status('Flushed')
+  await toast('Board cleared')
+  if (process.env.SCREENSHOT_FLUSH) await page.screenshot({ path: `${process.env.SCREENSHOT_FLUSH}-2.png`, animations: 'disabled' })
+  const program = await compiled('Flush.ino.hex')
+  const sent = await readFile(flash)
+  assert.deepEqual(sent.subarray(0, program.length), program)
+  // The simulated board can't run programs, so this only checks that the EEPROM code was built in.
+  const symbols = await readFile(await buildFile('Flush.ino.elf'))
+  assert.ok(symbols.includes('eeprom_update_byte'))
+  assert.ok(!(await readFile(await buildFile('Blink.ino.elf'))).includes('eeprom_update_byte'))
+  // The unsaved text is still there, and still unsaved.
+  assert.equal(await readFile(join(root, 'Blink.ino'), 'utf8'), code)
+  assert.match(await page.locator('.view-line').first().innerText(), /draft/)
+  await page.locator('.dot').waitFor()
+  await page.locator('.view-line').first().click()
+  for (let i = 0; i < 10 && await page.locator('.dot').count(); i++) await page.keyboard.press('ControlOrMeta+z')
   await unplug()
 })
 

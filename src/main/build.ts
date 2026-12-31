@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, realpath } from 'node:fs/promises'
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { app } from 'electron'
 import type { Board, BuildResult, MemoryUse, Problem, UploadResult } from '../shared/api'
@@ -233,3 +233,24 @@ export const uploadSketch = (
     await onSending()
     return { ...build, upload: await send(root, board, port) }
   })
+
+// Sending this replaces the program. An Uno's bootloader can't reach the EEPROM, so the sketch clears that itself,
+// skipping bytes that are already empty because each one wears out after about 100,000 writes.
+const EMPTY_SKETCH = `#if defined(ARDUINO_ARCH_AVR) && defined(E2END)
+#include <avr/eeprom.h>
+void setup() {
+  for (unsigned int i = 0; i <= E2END; i++) eeprom_update_byte((uint8_t *)i, 0xFF);
+}
+#else
+void setup() {}
+#endif
+void loop() {}
+`
+
+/** A sketch in the app's own folder that clears the board it is sent to. */
+export async function emptySketch(): Promise<string> {
+  const folder = join(app.getPath('userData'), 'Flush')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'Flush.ino'), EMPTY_SKETCH)
+  return folder
+}

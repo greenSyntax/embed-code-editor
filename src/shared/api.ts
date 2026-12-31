@@ -116,6 +116,8 @@ export interface BuildResult {
   ram: MemoryUse | null
   /** How sending it to the board went, or null if that wasn't asked for or the build failed. */
   upload: UploadResult | null
+  /** True when this was an empty program, sent to clear the board. */
+  flushed?: boolean
 }
 
 export interface UploadResult {
@@ -216,6 +218,8 @@ export interface EmbedApi {
   verify(): Promise<BuildResult>
   /** Compiles the sketch, then sends it to the board on a port. */
   upload(port: string): Promise<BuildResult>
+  /** Clears the program and saved data (EEPROM) from the board. The open sketch isn't touched. */
+  flush(port: string): Promise<BuildResult>
   /** Called when compiling is done and sending begins. */
   onUploading(listener: () => void): () => void
   stopBuild(): void

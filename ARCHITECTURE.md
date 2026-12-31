@@ -79,11 +79,13 @@ Builds are kept in the app's data folder, one per sketch and board, so the next 
 
 ### Upload and Run
 
-Run and Upload do the same work: verify, then send. Run is the only button for this. While it works, the toolbar shows the current step and a Stop button instead. Verify and Upload are in the Sketch menu.
+Run and Upload do the same work: verify, then send. Run is the button for this. While it works, the toolbar shows the current step and a Stop button instead. Verify and Upload are in the Sketch menu.
 
 1. The sketch is compiled first, exactly as for Verify. If that fails, nothing is sent.
 2. `arduino-cli upload` sends the result to the chosen device. It runs the right tool for the board, such as avrdude or esptool.
 3. Familiar errors are explained in plain words. The tool's own text is always in Output.
+
+Flush clears the board. It uploads a sketch from the app's data folder that does nothing except empty the EEPROM, because an Uno's bootloader can't. ESP boards still need a full flash erase instead. The open sketch isn't saved or changed.
 
 If one board is connected, it is used automatically. A USB device that isn't recognized as a board is never chosen automatically, because it could be something else, such as a monitor or a phone. The person has to choose it in Devices.
 

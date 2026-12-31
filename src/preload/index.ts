@@ -54,6 +54,7 @@ const api: EmbedApi = {
     ipcRenderer.invoke('language:ask', question, path, line, character, trigger),
   verify: () => ipcRenderer.invoke('build:verify'),
   upload: (port) => ipcRenderer.invoke('build:upload', port),
+  flush: (port) => ipcRenderer.invoke('build:flush', port),
   onUploading: (listener) => {
     const handler = (): void => listener()
     ipcRenderer.on('build:uploading', handler)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
@@ -44,7 +44,10 @@ const OUTPUT_TABS = ['Output', 'Problems', 'Serial Monitor'] as const
 const memoryText = (label: string, { used, max }: MemoryUse): string =>
   `${label} ${used.toLocaleString()} of ${max.toLocaleString()} bytes (${Math.round((used / max) * 100)}%)`
 
-function statusText({ status, upload }: BuildResult): string {
+const STAGES = { verifying: 'Verifying…', uploading: 'Uploading…', flushing: 'Flushing…' }
+
+function statusText({ status, upload, flushed }: BuildResult): string {
+  if (flushed) return { ok: 'Flushed', failed: 'Flush failed', stopped: 'Stopped' }[upload?.status ?? status]
   if (upload) return { ok: 'Uploaded', failed: 'Upload failed', stopped: 'Stopped' }[upload.status]
   return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
 }
@@ -97,7 +100,7 @@ export function App(): React.JSX.Element {
     setPort(address)
     localStorage.setItem('port', address)
   }, [])
-  const [stage, setStage] = useState<'verifying' | 'uploading' | null>(null)
+  const [stage, setStage] = useState<keyof typeof STAGES | null>(null)
   const [result, setResult] = useState<BuildResult | null>(null)
 
   const host = useRef<HTMLDivElement>(null)
@@ -277,8 +280,8 @@ export function App(): React.JSX.Element {
     [drop, run, settle]
   )
 
-  /** Compiles the sketch. With a device, also sends it there. */
-  const build = useCallback(async (device: Device | null) => {
+  /** Compiles the sketch. With a device, also sends it there. Flushing sends an empty sketch instead. */
+  const build = useCallback(async (device: Device | null, flush = false) => {
     if (buildActive.current || busy.current || !tabs.current.size) return
     if (boards && !boards.board) {
       openPanel('boards')
@@ -286,8 +289,8 @@ export function App(): React.JSX.Element {
       return
     }
     // The compiler reads from disk, so save first.
-    let saved = false
-    await run(async () => {
+    let saved = flush
+    if (!flush) await run(async () => {
       for (const path of [...tabs.current.keys()]) await save(path)
       saved = true
     })
@@ -295,23 +298,23 @@ export function App(): React.JSX.Element {
     const id = ++buildId.current
     buildActive.current = true
     uploading.current = device !== null
-    setStage('verifying')
+    setStage(flush ? 'flushing' : 'verifying')
     // Messages about the last build would look like they are about this one.
     setToasts([])
     showResult(null)
     setOutput('Output')
     try {
-      const next = await (device ? window.embed.upload(device.address) : window.embed.verify())
+      const next = await (!device ? window.embed.verify() : flush ? window.embed.flush(device.address) : window.embed.upload(device.address))
       if (id !== buildId.current) return
       showResult(next)
       if (next.problems.some((problem) => problem.severity === 'error')) setOutput('Problems')
       const { upload } = next
       if (upload?.status === 'ok') {
-        showSuccess(`Uploaded to ${boards?.board?.name ?? 'your board'}`)
+        showSuccess(flush ? 'Board cleared. Your code is unchanged.' : `Uploaded to ${boards?.board?.name ?? 'your board'}`)
         if (upload.port !== device?.address) choosePort(upload.port)
         // Opening the Serial Monitor also connects it.
-        if ([...tabs.current.values()].some((tab) => /\bSerial\s*\.\s*begin\b/.test(tab.model.getValue()))) setOutput('Serial Monitor')
-      } else if (upload?.status === 'failed') setError(upload.hint ?? 'The upload failed. See Output for details.')
+        if (!flush && [...tabs.current.values()].some((tab) => /\bSerial\s*\.\s*begin\b/.test(tab.model.getValue()))) setOutput('Serial Monitor')
+      } else if (upload?.status === 'failed') setError(upload.hint ?? `${flush ? 'The board could not be cleared' : 'The upload failed'}. See Output for details.`)
     } catch (problem) {
       if (id === buildId.current) setError(messageOf(problem))
     } finally {
@@ -329,7 +332,7 @@ export function App(): React.JSX.Element {
   }, [openPanel, ports])
   const upload = useCallback(async () => (target ? build(target) : askForDevice()), [askForDevice, build, target])
 
-  useEffect(() => window.embed.onUploading(() => setStage('uploading')), [])
+  useEffect(() => window.embed.onUploading(() => setStage((now) => (now === 'flushing' ? now : 'uploading'))), [])
 
   const serialText = useRef<(() => string) | null>(null)
   const memoryLine = result?.flash && result.ram ? `${memoryText('Flash', result.flash)} · ${memoryText('RAM', result.ram)}` : ''
@@ -614,8 +617,13 @@ export function App(): React.JSX.Element {
           <div className="actions">
             {stage && (
               <span className="action step">
-                <LoaderCircle className="spin" size={16} aria-hidden /> {{ verifying: 'Verifying…', uploading: 'Uploading…' }[stage]}
+                <LoaderCircle className="spin" size={16} aria-hidden /> {STAGES[stage]}
               </span>
+            )}
+            {sketch && !stage && (
+              <button className="action" title="Clear the program and saved data (EEPROM) from the board. Your code stays." onClick={() => void (target ? build(target, true) : askForDevice())}>
+                <Eraser size={15} aria-hidden /> Flush
+              </button>
             )}
             {sketch && (
               // One button that changes, so it keeps the keyboard focus.
@@ -675,7 +683,7 @@ export function App(): React.JSX.Element {
               </button>
             ))}
             <span className="status" role="status" data-status={stage ?? result?.upload?.status ?? result?.status}>
-              {stage ? { verifying: 'Verifying…', uploading: 'Uploading…' }[stage] : result && statusText(result)}
+              {stage ? STAGES[stage] : result && statusText(result)}
             </span>
             <button className="icon copy" title={`Copy all of ${output}`} aria-label="Copy console" onClick={copyConsole}>
               <Copy size={15} />
@@ -695,6 +703,7 @@ export function App(): React.JSX.Element {
             {output === 'Output' && (
               <pre>
                 {stage === 'uploading' ? `Uploading ${sketch?.name} to ${boards?.board?.name ?? 'your board'}. Keep it connected…`
+                  : stage === 'flushing' ? `Clearing ${boards?.board?.name ?? 'your board'}. Keep it connected…`
                   : stage ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…`
                   : result ? buildText
                   : 'Build output will appear here.'}

@@ -2,12 +2,12 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
-import type { Board, BoardsState, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
+import type { Board, BoardsState, BuildResult, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardsState, chooseBoard, currentBoard, installPackage, refreshBoards,
   removePackage, removeSource
 } from './boards'
-import { isBuilding, stopBuild, uploadSketch, verifySketch } from './build'
+import { emptySketch, isBuilding, stopBuild, uploadSketch, verifySketch } from './build'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
@@ -390,8 +390,8 @@ function registerIpc(): void {
     assertTrusted(event)
     return verifySketch(openRoot(), boardForBuild())
   })
-  ipcMain.handle('build:upload', async (event, wanted: unknown) => {
-    const target = assertTrusted(event)
+  /** Sends a sketch to a board, while the Serial Monitor lets go of the port. */
+  const sendTo = async (target: BrowserWindow, wanted: unknown, sketch: string): Promise<BuildResult> => {
     const port = String(wanted)
     // Only ports found on this computer reach the command line.
     if (!deviceState().devices.some((device) => device.connected && device.address === port)) {
@@ -400,7 +400,7 @@ function registerIpc(): void {
     let after = port
     let reserved = false
     try {
-      const result = await uploadSketch(openRoot(), boardForBuild(), port, async () => {
+      const result = await uploadSketch(sketch, boardForBuild(), port, async () => {
         reserved = true
         await reservePort(port)
         if (!target.isDestroyed()) target.webContents.send('build:uploading')
@@ -410,6 +410,11 @@ function registerIpc(): void {
     } finally {
       if (reserved) releasePort(after)
     }
+  }
+  ipcMain.handle('build:upload', async (event, port: unknown) => sendTo(assertTrusted(event), port, openRoot()))
+  ipcMain.handle('build:flush', async (event, port: unknown) => {
+    const target = assertTrusted(event)
+    return { ...(await sendTo(target, port, await emptySketch())), flushed: true }
   })
   ipcMain.handle('serial:state', (event) => {
     assertTrusted(event)

@@ -18,6 +18,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch without a board (⌘R), jump to errors, and see flash and RAM use
 - **Run:** verify and upload with one button, and see the current step
+- **Flush:** clear the program and saved data (EEPROM) from an Arduino, without changing your code
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
