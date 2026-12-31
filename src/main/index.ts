@@ -8,8 +8,10 @@ import {
   addSource, boardOptions, boardsState, boardToErase, chooseBoard, installPackage, refreshBoards,
   removePackage, removeSource, setBoardOption, targetBoard
 } from './boards'
-import { emptySketch, isBuilding, stopBuild, uploadSketch, verifySketch } from './build'
+import { emptySketch, uploadSketch, verifySketch } from './build'
+import { isBuilding, stopBuild } from './runner'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
+import { detectBoard, learnFrom, wrongBoard } from './detect'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
 import {
   askLanguage, changeInLanguage, cleanLanguage, closeInLanguage, languageState, onLanguageProblems, onLanguageState, openInLanguage,
@@ -451,6 +453,20 @@ function registerIpc(): void {
     if (needsLanguage() !== before) restartLanguage()
     return next
   })
+  ipcMain.handle('devices:detect', async (event, wanted: unknown) => {
+    assertTrusted(event)
+    const port = String(wanted)
+    let reserved = false
+    try {
+      return await detectBoard(port, () => {
+        reserved = true
+        return reservePort(port)
+      })
+    } finally {
+      // Not when it never had its turn: the port may belong to an upload.
+      if (reserved) releasePort(port)
+    }
+  })
   ipcMain.handle('storage:use', (event) => {
     assertTrusted(event)
     return storageUse()
@@ -473,11 +489,20 @@ function registerIpc(): void {
     let after = port
     let reserved = false
     try {
-      const result = await uploadSketch(sketch, boardForBuild(board), port, async () => {
+      const reserve = async (): Promise<void> => {
         reserved = true
         await reservePort(port)
+      }
+      const chosen = boardForBuild(board)
+      const result = await uploadSketch(sketch, chosen, port, async () => {
+        await reserve()
+        return wrongBoard(port, chosen)
+      }, async () => {
+        await reserve()
         if (!target.isDestroyed()) target.webContents.send('build:uploading')
       })
+      const wrong = result.upload && await learnFrom(port, `${result.upload.output}`)
+      if (wrong && result.upload?.status === 'failed') return { ...result, wrongBoard: wrong }
       after = result.upload?.port ?? port
       return result
     } finally {

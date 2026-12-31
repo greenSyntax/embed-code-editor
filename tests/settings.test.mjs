@@ -186,6 +186,7 @@ test('shows and clears leftover downloads', async () => {
 test('says who made the app and how to reach them', async () => {
   await app.evaluate(({ shell }) => { shell.openExternal = async (url) => { globalThis.opened = url } })
   await settings('About us', async () => {
+    assert.ok(await popup().locator('img').evaluate((image) => image.decode().then(() => image.naturalWidth > 0)))
     await page.getByRole('link', { name: 'greensyntax@zohomail.in' }).click()
     await until(() => app.evaluate(() => globalThis.opened === 'mailto:greensyntax@zohomail.in'))
   })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
+import appIcon from '../../../build/icon.png'
 import { version } from '../../../package.json'
 import { CONTACT_EMAIL, PROJECT_PAGE, type StorageUse } from '../../shared/api'
 import { CHOICES, type Preferences } from '../../shared/preferences'
@@ -135,6 +136,7 @@ export function Settings({ onClose, onError, onSuccess }: Props): React.JSX.Elem
           {section === 'About us' && (
             <>
               <div className="about-us">
+                <img src={appIcon} alt="" />
                 <p>Embed Code Editor <small>{version}</small></p>
                 <p><small>A free, open source code editor for Arduino, ESP32, ESP8266 and Raspberry Pi Pico.</small></p>
                 <p><small>Questions or ideas? Write to us:</small></p>

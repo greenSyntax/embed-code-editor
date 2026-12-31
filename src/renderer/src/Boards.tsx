@@ -4,6 +4,9 @@ import type { Board, BoardOption, BoardPackage, BoardsState } from '../../shared
 import { sizeText, TaskStatus, useTask } from './task'
 
 interface Props {
+  /** Finds out which board is connected. */
+  onDetect: () => void
+  detecting: boolean
   state: BoardsState | null
   query: string
   onChange: (state: BoardsState) => void
@@ -11,7 +14,7 @@ interface Props {
   onSuccess: (text: string) => void
 }
 
-export function Boards({ state, query, onChange, onError, onSuccess }: Props): React.JSX.Element {
+export function Boards({ onDetect, detecting, state, query, onChange, onError, onSuccess }: Props): React.JSX.Element {
   const { task, progress, run } = useTask(onChange, onError, onSuccess)
   const [address, setAddress] = useState('')
   const [options, setOptions] = useState<BoardOption[]>([])
@@ -67,6 +70,13 @@ export function Boards({ state, query, onChange, onError, onSuccess }: Props): R
   return (
     <div className="boards">
       <TaskStatus task={task} progress={progress} />
+
+      {!words && (
+        <div className="detect-row">
+          <small>Not sure which board you have?</small>
+          <button className="small" disabled={detecting || !!task} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</button>
+        </div>
+      )}
 
       {state.board && options.length > 0 && !words && (
         <details className="options">

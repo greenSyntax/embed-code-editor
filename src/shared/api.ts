@@ -101,6 +101,16 @@ export interface Device {
   /** True for a Pico waiting for its first sketch. It appears as a USB drive, with no serial port. */
   drive: boolean
   connected: boolean
+  /** True when the name is the board's, not only its USB chip's. */
+  known: boolean
+  /** The board, when its USB ID belongs to only one. */
+  board: Board | null
+}
+/** What a connected board turned out to be. */
+export interface DetectedBoard {
+  name: string
+  /** A board to choose for it, or null if its package isn't installed. */
+  board: Board | null
 }
 
 export interface DeviceState {
@@ -138,6 +148,8 @@ export interface BuildResult {
   upload: UploadResult | null
   /** True when this was an empty program, sent to clear the board. */
   flushed?: boolean
+  /** What is really connected, when that isn't the chosen board. */
+  wrongBoard?: DetectedBoard
 }
 
 export interface UploadResult {
@@ -248,6 +260,8 @@ export interface EmbedApi {
   preferences(): Promise<Preferences>
   /** Saves a change and gives all settings. */
   changePreferences(change: Partial<Preferences>): Promise<Preferences>
+  /** Asks a connected board what it is. Restarts it, but writes nothing. */
+  detectBoard(port: string): Promise<DetectedBoard>
   storageUse(): Promise<StorageUse>
   clearDownloads(): Promise<StorageUse>
   verify(): Promise<BuildResult>

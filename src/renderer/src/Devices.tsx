@@ -11,13 +11,18 @@ export function uploadTarget(devices: Device[], chosen: string | null): Device |
   return connected.find((device) => device.address === chosen) ?? (boards.length === 1 ? boards[0]! : null)
 }
 
+/** What to call a device. A USB chip's name would not tell anyone which board it is. */
+export const deviceName = (device: Device): string => (device.known ? device.name : `the board on ${shortPort(device.address)}`)
+
 interface RowProps {
+  detecting: string | null
+  onDetect: (device: Device) => void
   device: Device
   selected: boolean
   onChoose: (address: string) => void
 }
 
-function Row({ device, selected, onChoose }: RowProps): React.JSX.Element {
+function Row({ device, selected, onChoose, detecting, onDetect }: RowProps): React.JSX.Element {
   return (
     <li>
       <button
@@ -39,23 +44,30 @@ function Row({ device, selected, onChoose }: RowProps): React.JSX.Element {
         </span>
         {selected && <Check size={16} aria-hidden />}
       </button>
+      {device.usb && device.connected && (
+        <button className="small detect" title="Find out which board this is, and choose it" disabled={detecting !== null} onClick={() => onDetect(device)}>
+          {detecting === device.address ? 'Detecting…' : 'Detect board'}
+        </button>
+      )}
     </li>
   )
 }
 
 interface Props {
+  detecting: string | null
+  onDetect: (device: Device) => void
   state: DeviceState
   selected: string | null
   onChoose: (address: string) => void
 }
 
-export function Devices({ state, selected, onChoose }: Props): React.JSX.Element {
+export function Devices({ state, selected, onChoose, detecting, onDetect }: Props): React.JSX.Element {
   const usb = state.devices
     .filter((device) => device.usb)
     .sort((a, b) => Number(b.connected) - Number(a.connected))
   const system = state.devices.filter((device) => !device.usb)
   const row = (device: Device): React.JSX.Element => (
-    <Row key={device.address} device={device} selected={device.address === selected} onChoose={onChoose} />
+    <Row key={device.address} device={device} selected={device.address === selected} onChoose={onChoose} detecting={detecting} onDetect={onDetect} />
   )
   return (
     <>

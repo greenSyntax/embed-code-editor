@@ -5,11 +5,12 @@ import {
   Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
+  DetectedBoard,
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
 } from '../../shared/api'
 import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
-import { Devices, shortPort, uploadTarget } from './Devices'
+import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
@@ -47,7 +48,8 @@ const memoryText = (label: string, { used, max }: MemoryUse): string =>
 
 const STAGES = { verifying: 'Verifying…', uploading: 'Uploading…', flushing: 'Flushing…' }
 
-function statusText({ status, upload, flushed }: BuildResult): string {
+function statusText({ status, upload, flushed, wrongBoard }: BuildResult): string {
+  if (wrongBoard) return 'Wrong board'
   if (flushed) return { ok: 'Flushed', failed: 'Flush failed', stopped: 'Stopped' }[upload?.status ?? status]
   if (upload) return { ok: 'Uploaded', failed: 'Upload failed', stopped: 'Stopped' }[upload.status]
   return { ok: 'Verified', failed: 'Build failed', stopped: 'Stopped' }[status]
@@ -86,16 +88,16 @@ export function App(): React.JSX.Element {
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextToast = useRef(0)
 
-  const addToast = useCallback((kind: Toast['kind'], text: string) => {
-    const toast = { id: nextToast.current++, kind, text }
+  const addToast = useCallback((kind: Toast['kind'], text: string, action?: Toast['action']) => {
+    const toast = { id: nextToast.current++, kind, text, action }
     setToasts((all) => [...all.slice(-2), toast])
   }, [])
   const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((toast) => toast.id !== id)), [])
   const showSuccess = useCallback((text: string) => addToast('success', text), [addToast])
   /** Shows one error at a time. Null clears it. */
-  const setError = useCallback((text: string | null) => {
+  const setError = useCallback((text: string | null, action?: Toast['action']) => {
     setToasts((all) => (all.some((toast) => toast.kind === 'error') ? all.filter((toast) => toast.kind !== 'error') : all))
-    if (text) addToast('error', text)
+    if (text) addToast('error', text, action)
   }, [addToast])
   const [boards, setBoards] = useState<BoardsState | null>(null)
   const [libraries, setLibraries] = useState<LibrariesState | null>(null)
@@ -316,6 +318,38 @@ export function App(): React.JSX.Element {
     [drop, run, settle]
   )
 
+  /** Chooses the board that was found, or shows where to install it. */
+  const useBoard = useCallback(async ({ name, board }: DetectedBoard) => {
+    setError(null)
+    if (!board) {
+      openPanel('boards')
+      setQuery(name.startsWith('ESP32') ? 'ESP32' : name.replace(/^(Raspberry Pi|Arduino) /, ''))
+      setError(`Found ${name}. Install its board package here, then detect it again.`)
+      return
+    }
+    try {
+      await window.embed.chooseBoard(board)
+      setBoards((now) => now && { ...now, board })
+      setResult((last) => (last?.wrongBoard ? null : last))
+      showSuccess(name === board.name ? `Found ${name}` : `Found ${name}. Using ${board.name}`)
+    } catch (problem) {
+      setError(messageOf(problem))
+    }
+  }, [openPanel, setError, showSuccess])
+  const [detecting, setDetecting] = useState<string | null>(null)
+  const detect = useCallback(async (device: Device) => {
+    setError(null)
+    choosePort(device.address)
+    setDetecting(device.address)
+    try {
+      await useBoard(await window.embed.detectBoard(device.address))
+    } catch (problem) {
+      setError(messageOf(problem))
+    } finally {
+      setDetecting(null)
+    }
+  }, [choosePort, setError, useBoard])
+
   /** Compiles the sketch. With a device, also sends it there. Flushing sends an empty sketch instead. */
   const build = useCallback(async (device: Device | null, flush = false) => {
     if (buildActive.current || busy.current || !tabs.current.size) return
@@ -344,9 +378,14 @@ export function App(): React.JSX.Element {
       if (id !== buildId.current) return
       showResult(next)
       if (next.problems.some((problem) => problem.severity === 'error')) setOutput('Problems')
-      const { upload } = next
-      if (upload?.status === 'ok') {
-        showSuccess(flush ? 'Board cleared. Your code is unchanged.' : `Uploaded to ${boards?.board?.name ?? 'your board'}`)
+      const { upload, wrongBoard } = next
+      if (wrongBoard) {
+        const { name, board } = wrongBoard
+        setError(`Your board is ${name}, but ${boards?.board?.name ?? 'another board'} is chosen.`, {
+          label: board ? `Use ${board.name}` : 'Find its package', run: () => void useBoard(wrongBoard)
+        })
+      } else if (upload?.status === 'ok') {
+        showSuccess(flush ? 'Board cleared. Your code is unchanged.' : `Uploaded to ${device ? deviceName(device) : 'your board'}`)
         if (upload.port !== device?.address) choosePort(upload.port)
         // Opening the Serial Monitor also connects it.
         if (!flush && [...tabs.current.values()].some((tab) => /\bSerial\s*\.\s*begin\b/.test(tab.model.getValue()))) setOutput('Serial Monitor')
@@ -358,7 +397,7 @@ export function App(): React.JSX.Element {
       uploading.current = false
       setStage(null)
     }
-  }, [boards, choosePort, openPanel, run, save, showResult, showSuccess])
+  }, [boards, choosePort, openPanel, run, save, showResult, showSuccess, useBoard])
   const verify = useCallback(() => build(null), [build])
   const askForDevice = useCallback(() => {
     openPanel('devices')
@@ -628,7 +667,7 @@ export function App(): React.JSX.Element {
         {info.empty && <p className="empty">{info.empty}</p>}
         {/* Stays mounted so an install keeps its progress while another panel is open. */}
         <div hidden={panel !== 'boards'}>
-          <Boards state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} onSuccess={showSuccess} />
+          <Boards detecting={detecting !== null} onDetect={() => void (target ? detect(target) : askForDevice())} state={boards} query={panel === 'boards' ? query : ''} onChange={setBoards} onError={showError} onSuccess={showSuccess} />
         </div>
         <div hidden={panel !== 'libraries'}>
           <Libraries
@@ -640,7 +679,7 @@ export function App(): React.JSX.Element {
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
-        {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} />}
+        {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} detecting={detecting} onDetect={(device) => void detect(device)} />}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
         {panel === 'sketch' && sketch && (
           <>
@@ -813,8 +852,8 @@ export function App(): React.JSX.Element {
             {output === 'Output' && memoryLine && <p>{memoryLine}</p>}
             {output === 'Output' && (
               <pre>
-                {stage === 'uploading' ? `Uploading ${sketch?.name} to ${boards?.board?.name ?? 'your board'}. Keep it connected…`
-                  : stage === 'flushing' ? `Clearing ${boards?.board?.name ?? 'your board'}. Keep it connected…`
+                {stage === 'uploading' ? `Uploading ${sketch?.name} to ${target ? deviceName(target) : 'your board'}. Keep it connected…`
+                  : stage === 'flushing' ? `Clearing ${target ? deviceName(target) : 'your board'}. Keep it connected…`
                   : stage ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…`
                   : result ? buildText
                   : 'Build output will appear here.'}

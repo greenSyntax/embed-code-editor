@@ -209,6 +209,8 @@ form.serial-bar { padding: 6px 16px 8px; }
 .device:hover:enabled { background: rgb(255 255 255 / 0.05); }
 .device[aria-pressed='true'] { background: rgb(255 255 255 / 0.1); }
 .device svg { flex: none; margin: 2px 0 0 auto; }
+.detect { margin: 0 0 6px 28px; }
+.detect-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px 8px; }
 .device .light { margin-top: 6px; }
 .device > span { min-width: 0; overflow-wrap: anywhere; }
 .device strong { display: block; font-weight: 600; }
@@ -239,6 +241,7 @@ form.serial-bar { padding: 6px 16px 8px; }
 .setting select { appearance: none; max-width: 180px; height: 28px; padding: 0 26px 0 10px; border: 0; border-radius: 6px; background: rgb(0 0 0 / 0.35); color: inherit; font: inherit; font-size: 12px; text-overflow: ellipsis; }
 .setting button:disabled { opacity: 0.5; }
 .about-us { display: grid; gap: 6px; justify-items: start; padding: 4px 16px; }
+.about-us img { width: 64px; height: 64px; margin: -6px 0 0 -6px; }
 .about-us small { color: #d3d6d8; font-size: 12px; }
 .about-us a { color: #a9afff; overflow-wrap: anywhere; user-select: text; }
 .switch { appearance: none; position: relative; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: rgb(0 0 0 / 0.45); transition: background 120ms; }
@@ -272,6 +275,7 @@ form.serial-bar { padding: 6px 16px 8px; }
 .toasts { position: fixed; right: 20px; bottom: 40px; z-index: 10; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 .toast { --tone: #2fae4a; display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 400px; padding: 7px 8px 7px 12px; border: 1px solid var(--tone); border-radius: 12px; background: #142319; font-weight: 600; pointer-events: auto; user-select: text; animation: toast-in 160ms ease-out; }
 .toast.error { --tone: #d9534f; background: #2a1616; }
+.toast .small { flex: none; }
 .toast > svg { flex: none; color: var(--tone); }
 .toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }

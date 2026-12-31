@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { Device, DeviceState } from '../shared/api'
 import { sourceArgs } from './boards'
+import { forgetDetected } from './detect'
 import { arduinoTools, MISSING_TOOLS } from './tools'
 
 interface PortEvent {
@@ -11,7 +12,7 @@ interface PortEvent {
     protocol?: string
     properties?: { vid?: string; pid?: string; serialNumber?: string }
   }
-  matching_boards?: { name?: string }[]
+  matching_boards?: { name?: string; fqbn?: string }[]
 }
 
 /** USB vendor IDs found on common boards, for when no installed package recognizes the board. */
@@ -32,9 +33,20 @@ let watcher: ChildProcess | null = null
 let retry: NodeJS.Timeout | undefined
 let publish: (state: DeviceState) => void = () => {}
 const devices = new Map<string, Device>()
+/** What boards turned out to be when they were asked, until they are unplugged. */
+const names = new Map<string, string>()
 let error: string | null = null
 
 export const deviceState = (): DeviceState => ({ devices: [...devices.values()], error })
+
+/** Remembers what a connected board turned out to be. */
+export function nameDevice(address: string, name: string): void {
+  names.set(address, name)
+  const device = devices.get(address)
+  if (!device) return
+  devices.set(address, { ...device, name, known: true, likelyBoard: true })
+  publish(deviceState())
+}
 
 /** Splits a stream of JSON objects that have no separator between them. */
 export function jsonObjects(onObject: (text: string) => void): (chunk: string) => void {
@@ -65,27 +77,35 @@ function apply(event: PortEvent): void {
   if (address === PICO_DRIVE) {
     if (event.eventType !== 'add') devices.delete(address)
     else devices.set(address, {
-      address, name: 'Raspberry Pi Pico', usb: true, likelyBoard: true, usbId: null, serialNumber: null, drive: true, connected: true
+      address, name: 'Raspberry Pi Pico', usb: true, likelyBoard: true, usbId: null, serialNumber: null, drive: true, connected: true, known: true, board: null
     })
     return
   }
   if (!address || protocol !== 'serial') return
   if (event.eventType === 'remove') {
+    names.delete(address)
+    forgetDetected(address)
     const known = devices.get(address)
     // Unplugged boards stay listed as disconnected. Built-in ports just go away.
     if (known?.usb) devices.set(address, { ...known, connected: false })
     else devices.delete(address)
   } else if (event.eventType === 'add') {
+    const matches = event.matching_boards ?? []
+    const [match] = matches
+    const learned = names.get(address)
     const vendor = properties.vid?.toLowerCase().replace(/^0x/, '')
     devices.set(address, {
       address,
-      name: event.matching_boards?.[0]?.name ?? (vendor ? (USB_VENDORS[vendor] ?? 'USB serial device') : 'System port'),
+      name: learned ?? match?.name ?? (vendor ? (USB_VENDORS[vendor] ?? 'USB serial device') : 'System port'),
       usb: Boolean(vendor),
-      likelyBoard: Boolean(event.matching_boards?.length || (vendor && USB_VENDORS[vendor])),
+      likelyBoard: Boolean(matches.length || (vendor && USB_VENDORS[vendor])),
       usbId: vendor ? `${vendor}:${properties.pid?.toLowerCase().replace(/^0x/, '') ?? '?'}` : null,
       serialNumber: properties.serialNumber || null,
       drive: false,
-      connected: true
+      connected: true,
+      known: Boolean(learned ?? match),
+      // Several matches mean that boards share a USB ID, so it doesn't say which one this is.
+      board: matches.length === 1 && match?.name && match.fqbn ? { name: match.name, fqbn: match.fqbn } : null
     })
   }
 }

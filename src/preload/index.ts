@@ -59,6 +59,7 @@ const api: EmbedApi = {
     ipcRenderer.invoke('language:ask', question, path, line, character, trigger),
   preferences: () => ipcRenderer.invoke('preferences:get'),
   changePreferences: (change) => ipcRenderer.invoke('preferences:change', change),
+  detectBoard: (port) => ipcRenderer.invoke('devices:detect', port),
   storageUse: () => ipcRenderer.invoke('storage:use'),
   clearDownloads: () => ipcRenderer.invoke('storage:clear'),
   verify: () => ipcRenderer.invoke('build:verify'),

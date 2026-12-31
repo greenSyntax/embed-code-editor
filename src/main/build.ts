@@ -1,15 +1,12 @@
-import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { app } from 'electron'
-import type { Board, BuildResult, MemoryUse, Problem, UploadResult } from '../shared/api'
+import type { Board, BuildResult, DetectedBoard, MemoryUse, Problem, UploadResult } from '../shared/api'
 import { placeSemicolon } from '../shared/semicolon'
 import { sourceArgs } from './boards'
-import { stopTree } from './processes'
+import { oneAtATime, runTool, wasStopped } from './runner'
 import { preferences } from './settings'
-import { arduinoTools, MISSING_TOOLS } from './tools'
 
 interface Note {
   message?: string
@@ -41,20 +38,10 @@ interface UploadReport {
   updated_upload_port?: { address?: string }
 }
 
-let running: ChildProcess | null = null
 // True for the whole job, so a stop between two programs isn't lost.
-let busy = false
-let stopped = false
 
-/** True while a sketch is being compiled or uploaded. */
-export const isBuilding = (): boolean => busy
 
 /** Stops compiling or uploading, along with every program that was started for it. */
-export function stopBuild(): void {
-  if (!busy) return
-  stopped = true
-  if (running?.pid) stopTree(running.pid)
-}
 
 const firstLine = (text = ''): string => text.split('\n', 1)[0]!.trim()
 
@@ -95,41 +82,6 @@ function memory(report: CompileReport, name: string): MemoryUse | null {
   return found ? { used: Number(found[1]), max: Number(found[2]) } : null
 }
 
-async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  if (busy) throw new Error('A build is already running.')
-  busy = true
-  stopped = false
-  try {
-    return await work()
-  } finally {
-    busy = false
-  }
-}
-
-async function runTool(args: string[]): Promise<{ out: string; err: string }> {
-  const { cli, env } = arduinoTools()
-  if (!existsSync(cli)) throw new Error(MISSING_TOOLS)
-  const child = spawn(cli, args, {
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env
-  })
-  running = child
-  let out = ''
-  let err = ''
-  child.stdout.setEncoding('utf8').on('data', (text: string) => (out += text))
-  child.stderr.setEncoding('utf8').on('data', (text: string) => (err += text))
-  try {
-    await new Promise<void>((resolve, reject) => {
-      child.once('error', reject)
-      child.once('close', () => resolve())
-    })
-  } finally {
-    running = null
-  }
-  return { out, err }
-}
-
 /** Each sketch and board has its own build folder, which makes the next build faster. */
 function buildFolder(root: string, board: Board): string {
   const id = createHash('sha256').update(`${board.fqbn}\n${root}`).digest('hex').slice(0, 16)
@@ -152,7 +104,7 @@ async function compile(root: string, board: Board): Promise<BuildResult> {
   const { warnings, fullOutput } = preferences()
   const folder = buildFolder(root, board)
   await useWarnings(folder, warnings)
-  if (stopped) return stoppedResult
+  if (wasStopped()) return stoppedResult
   const { out, err } = await runTool([
     'compile', '--json', '--warnings', warnings,
     ...(fullOutput ? ['--verbose'] : []),
@@ -161,7 +113,7 @@ async function compile(root: string, board: Board): Promise<BuildResult> {
     '--build-path', folder,
     root
   ])
-  if (stopped) return stoppedResult
+  if (wasStopped()) return stoppedResult
 
   let report: CompileReport
   try {
@@ -216,7 +168,7 @@ async function send(root: string, board: Board, port: string): Promise<UploadRes
     hint: null,
     port
   }
-  if (stopped) return stoppedResult
+  if (wasStopped()) return stoppedResult
   const { out, err } = await runTool([
     'upload', '--json',
     ...(preferences().fullOutput ? ['--verbose'] : []),
@@ -226,7 +178,7 @@ async function send(root: string, board: Board, port: string): Promise<UploadRes
     '--input-dir', buildFolder(root, board),
     root
   ])
-  if (stopped) return stoppedResult
+  if (wasStopped()) return stoppedResult
 
   let report: UploadReport
   try {
@@ -247,10 +199,14 @@ export const verifySketch = (sketchRoot: string, board: Board): Promise<BuildRes
 
 /** Compiles the sketch and, if that works, sends it to the board. */
 export const uploadSketch = (
-  sketchRoot: string, board: Board, port: string, onSending: () => Promise<void>
+  sketchRoot: string, board: Board, port: string, check: () => Promise<DetectedBoard | null>, onSending: () => Promise<void>
 ): Promise<BuildResult> =>
   oneAtATime(async () => {
     const root = await realpath(sketchRoot)
+    const wrong = await check()
+    if (wrong) {
+      return { status: 'failed', output: `The connected board is ${wrong.name}, but ${board.name} is chosen.`, problems: [], flash: null, ram: null, upload: null, wrongBoard: wrong }
+    }
     const build = await compile(root, board)
     if (build.status !== 'ok') return build
     await onSending()

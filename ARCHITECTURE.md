@@ -44,6 +44,8 @@ flowchart TD
 | `catalog.worker.ts` | Reads Arduino's 60 MB library list on a separate thread, so the app doesn't freeze |
 | `serial.ts` | The Serial Monitor's connection to the board |
 | `devices.ts` | Watches for boards being plugged in and unplugged |
+| `detect.ts` | Asks a connected board what it is |
+| `runner.ts` | Runs one build, upload or detection at a time, and stops it |
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
 | `settings.ts` | The chosen board, changed board options, added package addresses and what was changed in Settings, saved in `settings.json` |
@@ -126,6 +128,12 @@ A new Raspberry Pi Pico has no serial port. It appears as a USB drive, which its
 The compiler's errors replace these after Verify or Run, until the file is edited again. Compilers report a missing semicolon at the next word, so `src/shared/semicolon.ts` moves it to the line that needs it.
 
 The server reads boards, libraries and the list of files only when it starts. The app therefore restarts it when any of those change. It also restarts after a crash. After three crashes within a minute it stays off, and the status bar says why.
+
+### Detecting a board
+
+A board with a USB ID of its own names itself. Many others only show their USB chip, such as CP210x, so the app asks the processor: first with the ESP package's `esptool`, then with `avrdude` for an Uno. This restarts the board but writes nothing. It finds the chip, not the exact model, so the app chooses a general board for that chip.
+
+When an AVR board is chosen and the device could be an ESP board, Run and Flush ask first and stop if it is one. Names are forgotten when the device is unplugged.
 
 ### Settings
 

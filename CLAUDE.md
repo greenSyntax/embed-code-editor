@@ -74,6 +74,7 @@ npm test            # Build, then run all tests
 - **Failed uploads:** arduino-cli writes its JSON report to stderr, not stdout.
 - **Serial Monitor:** `arduino-cli monitor` quits when its input closes, and can't open virtual ports because they have no modem signals. Tests use `fake-monitor.py`.
 - **One program per port:** anything else that uses a board's port must call `reservePort()` first and `releasePort()` after, as uploading does.
+- **USB names:** CP210x, CH340 and FTDI are USB chips, not boards. Use `deviceName()` in text, and `device.known` to tell whether the name is the board's.
 - **Upload ports:** don't pass `--protocol`. arduino-cli then refuses ports it hasn't detected, including the simulated board.
 - **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
 - **Large downloads:** arduino-cli's network timeout covers the whole file, not just connecting, so installs go through `runWithProgress`, which raises it.

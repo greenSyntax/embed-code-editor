@@ -230,6 +230,13 @@ export const refreshBoards = (): Promise<BoardsState> =>
     return boardsState()
   })
 
+/** A board from an installed package, or null if its package isn't installed. */
+export async function findBoard(fqbn: string): Promise<Board | null> {
+  const { boards } = await runJson<BoardReport>(['board', 'listall', ...sourceArgs()])
+  const found = boards?.find((board) => board.fqbn === fqbn)
+  return found ? { name: found.name, fqbn } : null
+}
+
 export function chooseBoard(board: Board): void {
   if (!/^[\w.-]+:[\w.-]+:[\w.-]+$/.test(board.fqbn)) throw new Error('That board is not valid.')
   saveSettings({ board: { name: board.name, fqbn: board.fqbn } })
