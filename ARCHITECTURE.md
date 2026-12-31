@@ -94,6 +94,8 @@ If one board is connected, it is used automatically. A USB device that isn't rec
 3. An upload needs the same port, so the monitor lets go of it first and connects again afterwards.
 4. If the board is unplugged, the monitor waits and connects again when it comes back.
 
+The monitor connects by itself when its tab is opened, unless the person pressed Disconnect. After an upload, the tab opens if the sketch calls `Serial.begin`.
+
 arduino-cli doesn't report when a port has opened. The app shows "Connected" when the first text arrives, or after 1.5 seconds without an error.
 
 ### Boards and libraries

@@ -66,6 +66,19 @@ export function clearSerialLog(): void {
   changed()
 }
 
+/** True after pressing Disconnect, so the monitor doesn't connect again by itself. */
+let leftAlone = false
+export const leaveAlone = (value: boolean): void => { leftAlone = value }
+
+/** Starts listening without being asked, unless it already is or the person disconnected. True if it did. */
+export async function connectByItself(port: string, baud: number): Promise<boolean> {
+  // The page may have just loaded and not know the state yet.
+  const { status } = await window.embed.serialState()
+  if (status !== 'off' || leftAlone) return false
+  await window.embed.openSerial(port, baud)
+  return true
+}
+
 function setState(next: SerialState): void {
   state = next
   changed()

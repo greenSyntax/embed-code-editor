@@ -309,6 +309,8 @@ export function App(): React.JSX.Element {
       if (upload?.status === 'ok') {
         showSuccess(`Uploaded to ${boards?.board?.name ?? 'your board'}`)
         if (upload.port !== device?.address) choosePort(upload.port)
+        // Opening the Serial Monitor also connects it.
+        if ([...tabs.current.values()].some((tab) => /\bSerial\s*\.\s*begin\b/.test(tab.model.getValue()))) setOutput('Serial Monitor')
       } else if (upload?.status === 'failed') setError(upload.hint ?? 'The upload failed. See Output for details.')
     } catch (problem) {
       if (id === buildId.current) setError(messageOf(problem))

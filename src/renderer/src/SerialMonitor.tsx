@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { ChevronDown, ChevronUp, Clock, Download, Filter, Plug, Search, SendHorizontal, Trash2, Unplug } from 'lucide-react'
 import { BAUD_RATES, type Device } from '../../shared/api'
 import { shortPort } from './Devices'
-import { addSentText, cleanLine, clearSerialLog, onSerialChange, serialLog, serialStatus, type LogLine } from './serial'
+import { addSentText, cleanLine, clearSerialLog, connectByItself, leaveAlone, onSerialChange, serialLog, serialStatus, type LogLine } from './serial'
 
 const LINE_ENDINGS = { '\n': 'New line', '\r': 'Carriage return', '\r\n': 'Both', '': 'No line ending' }
 /** More rows than this would slow the page down. The saved log has them all. */
@@ -88,10 +88,19 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
     if (following.current && list.current) list.current.scrollTop = list.current.scrollHeight
   }, [log, filter, times])
 
+  const address = target?.address
+  useEffect(() => {
+    if (!address) return
+    // Clears "Connect your board". If it was unplugged in the meantime, there is nothing to report.
+    connectByItself(address, Number(baud)).then((opened) => { if (opened) onError(null) }, () => {})
+    // Changing the speed connects again by itself.
+  }, [address])
+
   const attempt = (action: () => Promise<unknown>): void => void action().catch(onError)
   const connect = (speed: string): void => {
     const port = state.status === 'off' ? target?.address : state.port
     if (!port) return onNeedDevice()
+    leaveAlone(false)
     onError(null)
     attempt(() => window.embed.openSerial(port, Number(speed)))
   }
@@ -137,7 +146,7 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
         {state.status === 'off' ? (
           <button className="small" onClick={() => connect(baud)}><Plug size={13} aria-hidden /> Connect</button>
         ) : (
-          <button className="small" onClick={() => attempt(window.embed.closeSerial)}><Unplug size={13} aria-hidden /> Disconnect</button>
+          <button className="small" onClick={() => { leaveAlone(true); attempt(window.embed.closeSerial) }}><Unplug size={13} aria-hidden /> Disconnect</button>
         )}
         <span className="select">
           <select
@@ -203,7 +212,8 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
         {matching.length > MAX_ROWS && <p>Showing the last {MAX_ROWS.toLocaleString()} lines. Save the log to see all {matching.length.toLocaleString()}.</p>}
         {!matching.length && (
           <p>{log.lines.length || log.last ? 'No lines start with that text.'
-            : state.status === 'connected' ? 'Connected. Nothing received yet.'
+            : state.status === 'connected' ? `Connected. Nothing received yet. The sketch needs Serial.begin(${baud}) in setup().`
+            : state.error ? state.error
             : 'Messages from your board will appear here.'}</p>
         )}
         {shown.map((line) => <Row key={line.id} line={line} search={search} current={line.id === currentId} times={times === 'yes'} />)}

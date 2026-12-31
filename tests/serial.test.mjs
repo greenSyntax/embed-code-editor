@@ -69,9 +69,10 @@ test('asks for a board when none is connected', { skip }, async () => {
 test('shows what the board sends, whole and in pieces', { skip }, async () => {
   await emit('add')
   await page.locator('.device:enabled').waitFor()
-  await button('Connect').click()
+  // It connects without a click.
   await status('Connected to')
   assert.match((await history())[0], new RegExp(`--port ${port} --config baudrate=9600$`))
+  await page.getByText('The sketch needs Serial.begin(9600)').waitFor()
   await board('[LOG] ready\r\ntemp')
   await row(/^temp$/).waitFor()
   await board('erature 21 °C\n\x1b[0;31m[ERR] sensor lost\x1b[0m\n')
@@ -182,9 +183,32 @@ test('frees the port for an upload, then connects again', { skip }, async () => 
   await startBuild(app, page, 'Upload')
   await page.locator('.status', { hasText: 'Uploaded' }).waitFor({ timeout: 50_000 })
   assert.ok((await stat(file('flash.bin'))).size)
-  await button('Serial Monitor').click()
+  // The sketch uses Serial, so its messages are shown at once.
   await status('Connected to')
   assert.deepEqual((await history()).slice(before).map((line) => line.split(' ')[0]), ['stop', 'start'])
+})
+
+test('connects after an upload, unless the person disconnected', { skip }, async () => {
+  const run = async () => {
+    await button('Run').click()
+    await button('Stop').waitFor()
+    await page.locator('.status', { hasText: 'Uploaded' }).waitFor({ timeout: 50_000 })
+    await button('Serial Monitor').and(page.locator('[aria-pressed="true"]')).waitFor()
+  }
+  await button('Disconnect').click()
+  await status('Not connected')
+  const before = (await history()).length
+  await run()
+  await page.waitForTimeout(500)
+  await status('Not connected')
+  assert.equal((await history()).length, before)
+  // A new page starts fresh, as the app does.
+  await page.reload()
+  await button('Arduino Uno').waitFor()
+  await run()
+  await status('Connected to')
+  await board('hello\n')
+  await row('hello').waitFor()
 })
 
 test('waits while the board is unplugged, then connects again', { skip }, async () => {
@@ -201,9 +225,11 @@ test('waits while the board is unplugged, then connects again', { skip }, async 
 test('explains when another app has the port', { skip }, async () => {
   await button('Disconnect').click()
   await status('Not connected')
+  await button('Clear log').click()
   await writeFile(file('busy'), '')
   await button('Connect').click()
   await status('Another app is using this port')
+  await page.locator('.log', { hasText: 'Another app is using this port' }).waitFor()
   await rm(file('busy'))
   await button('Connect').click()
   await status('Connected to')
