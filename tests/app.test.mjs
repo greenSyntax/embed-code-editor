@@ -66,17 +66,17 @@ const bracketsAreWhite = async () => {
 }
 
 test('colors code by meaning', async () => {
-  const colorOf = (text) =>
-    page.evaluate((wanted) => {
+  // Colors arrive a moment after the text, so wait for each one.
+  const hasColor = (text, color) =>
+    page.waitForFunction(([wanted, expected]) => {
       const span = [...document.querySelectorAll('.view-line span span')].find((s) => s.textContent.replaceAll('\u00a0', ' ').trim() === wanted)
-      return span && getComputedStyle(span).color
-    }, text)
-  await page.waitForFunction(() => document.querySelectorAll('.view-line span span').length > 30)
-  assert.equal(await colorOf('void'), 'rgb(243, 147, 231)')
-  assert.equal(await colorOf('if'), 'rgb(243, 147, 231)')
+      return span && getComputedStyle(span).color === expected
+    }, [text, color]).catch(() => assert.fail(`${text} is not ${color}`))
+  await hasColor('void', 'rgb(243, 147, 231)')
+  await hasColor('if', 'rgb(243, 147, 231)')
+  await hasColor('readTemperature', 'rgb(99, 189, 255)')
+  await hasColor('"Too warm"', 'rgb(117, 213, 99)')
   await bracketsAreWhite()
-  assert.equal(await colorOf('readTemperature'), 'rgb(99, 189, 255)')
-  assert.equal(await colorOf('"Too warm"'), 'rgb(117, 213, 99)')
 })
 
 test('shows file details and the Git branch', async () => {
