@@ -57,6 +57,10 @@ const api: EmbedApi = {
   closeInLanguage: (path) => ipcRenderer.send('language:close', path),
   askLanguage: (question, path, line, character, trigger) =>
     ipcRenderer.invoke('language:ask', question, path, line, character, trigger),
+  preferences: () => ipcRenderer.invoke('preferences:get'),
+  changePreferences: (change) => ipcRenderer.invoke('preferences:change', change),
+  storageUse: () => ipcRenderer.invoke('storage:use'),
+  clearDownloads: () => ipcRenderer.invoke('storage:clear'),
   verify: () => ipcRenderer.invoke('build:verify'),
   upload: (port) => ipcRenderer.invoke('build:upload', port),
   flush: (port) => ipcRenderer.invoke('build:flush', port),

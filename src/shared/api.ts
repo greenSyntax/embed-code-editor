@@ -1,3 +1,5 @@
+import type { Preferences } from './preferences'
+
 export interface Sketch {
   name: string
   root: string
@@ -13,6 +15,15 @@ export interface Board {
 /** Used until the person chooses a board. */
 export const DEFAULT_BOARD: Board = { name: 'Arduino Uno', fqbn: 'arduino:avr:uno' }
 
+export const CONTACT_EMAIL = 'greensyntax@zohomail.in'
+export const PROJECT_PAGE = 'https://github.com/greenSyntax/embed-code-editor'
+
+/** Space on disk, in bytes. */
+export interface StorageUse {
+  packages: number
+  /** Files left over from installs, which can be removed. */
+  downloads: number
+}
 /** A setting of the chosen board, such as its flash size. */
 export interface BoardOption {
   id: string
@@ -172,6 +183,7 @@ export type MenuCommand =
   | 'open-sketch'
   | 'save'
   | 'close-tab'
+  | 'settings'
   | 'search'
   | 'verify'
   | 'upload'
@@ -233,6 +245,11 @@ export interface EmbedApi {
   closeInLanguage(path: string): void
   /** The language server's answer, or null when it has none. */
   askLanguage(question: LanguageQuestion, path: string, line: number, character: number, trigger?: string): Promise<unknown>
+  preferences(): Promise<Preferences>
+  /** Saves a change and gives all settings. */
+  changePreferences(change: Partial<Preferences>): Promise<Preferences>
+  storageUse(): Promise<StorageUse>
+  clearDownloads(): Promise<StorageUse>
   verify(): Promise<BuildResult>
   /** Compiles the sketch, then sends it to the board on a port. */
   upload(port: string): Promise<BuildResult>

@@ -46,11 +46,12 @@ flowchart TD
 | `devices.ts` | Watches for boards being plugged in and unplugged |
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
-| `settings.ts` | The chosen board, changed board options and added package addresses, saved in `settings.json` |
+| `settings.ts` | The chosen board, changed board options, added package addresses and what was changed in Settings, saved in `settings.json` |
+| `storage.ts` | Measures the space board packages and downloads use, and clears the downloads |
 
 ### Bridge: `src/preload` and `src/shared`
 
-`src/shared/api.ts` defines `EmbedApi`, the complete list of what the interface can ask for. `src/preload/index.ts` provides it as `window.embed`.
+`src/shared/api.ts` defines `EmbedApi`, the complete list of what the interface can ask for. `src/preload/index.ts` provides it as `window.embed`. `src/shared/preferences.ts` lists every setting, its default and its allowed values.
 
 ### Interface: `src/renderer/src`
 
@@ -58,6 +59,7 @@ flowchart TD
 |---|---|
 | `App.tsx` | The layout, open tabs, saving, Verify, Upload, Run, and the console |
 | `Boards.tsx`, `Libraries.tsx`, `Devices.tsx` | The views in the left pane |
+| `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
 | `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The console's draggable edge, the bottom bar and the messages |
@@ -125,6 +127,10 @@ The compiler's errors replace these after Verify or Run, until the file is edite
 
 The server reads boards, libraries and the list of files only when it starts. The app therefore restarts it when any of those change. It also restarts after a crash. After three crashes within a minute it stays off, and the status bar says why.
 
+### Settings
+
+Each change is checked and saved by the main process, then used at once. The interface reads the settings before it is first drawn. When suggestions and errors while typing are both off, the language server doesn't run.
+
 ### Closing with unsaved changes
 
 The interface tells the main process whenever there are unsaved changes. Closing the window then pauses while the interface asks about each file.
@@ -150,7 +156,7 @@ Sketches, libraries and package lists can come from strangers, so the interface 
 - The main process accepts requests only from the app's own page.
 - File access is limited to the open sketch, including through symbolic links.
 - Library names must be in Arduino's list, ports must belong to a connected device, and board and package IDs must have the right form, before they reach a command.
-- Built versions have a content policy that blocks outside scripts. The app never navigates away from its own page, and only `https` links open, in the browser.
+- Built versions have a content policy that blocks outside scripts. The app never navigates away from its own page, and only `https` links and the contact address open, outside the app.
 - Downloads made by `npm run setup` are checked against checksums in the script.
 
 ## Tests
@@ -171,7 +177,6 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 
 - Go to Definition
 - Breakpoint debugger
-- Settings screen
 - Installers
 
 Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one.

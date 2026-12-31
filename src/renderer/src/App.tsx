@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
@@ -13,7 +13,9 @@ import { Devices, shortPort, uploadTarget } from './Devices'
 import { Libraries } from './Libraries'
 import { Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
+import { preferences, usePreferences } from './preferences'
 import { SerialMonitor } from './SerialMonitor'
+import { Settings } from './Settings'
 import { StatusBar } from './StatusBar'
 import { Toasts, type Toast } from './Toasts'
 import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
@@ -25,15 +27,14 @@ interface Tab {
   view: editor.ICodeEditorViewState | null
 }
 
-type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'debugger' | 'settings'
+type Panel = 'sketch' | 'devices' | 'boards' | 'libraries' | 'debugger'
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = [
   { id: 'sketch', label: 'Sketch', icon: FileCode, empty: '' },
   { id: 'devices', label: 'Devices', icon: Plug, empty: '' },
   { id: 'boards', label: 'Boards', icon: CircuitBoard, empty: '' },
   { id: 'libraries', label: 'Libraries', icon: LibraryBig, empty: '' },
-  { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' },
-  { id: 'settings', label: 'Settings', icon: Settings, empty: 'There are no settings to change yet.' }
+  { id: 'debugger', label: 'Debugger', icon: Bug, empty: 'Breakpoint debugging is planned for after the first release.' }
 ]
 
 /** Panels that use the search box for themselves. Elsewhere it searches the sketch's files. */
@@ -134,20 +135,34 @@ export function App(): React.JSX.Element {
     setPanel(next)
     setPaneHidden(false)
   }, [])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const focusBefore = useRef<Element | null>(null)
+  const openSettings = useCallback(() => {
+    setSettingsOpen((open) => {
+      if (!open) focusBefore.current = document.activeElement
+      return true
+    })
+  }, [])
+  const closeSettings = useCallback(() => {
+    // Nothing behind the pop-up can have the focus until it is gone.
+    flushSync(() => setSettingsOpen(false))
+    if (focusBefore.current instanceof HTMLElement) focusBefore.current.focus()
+  }, [])
   const togglePane = useCallback(() => setPaneHidden((hidden) => !hidden), [])
   useEffect(() => localStorage.setItem('pane-hidden', paneHidden ? 'yes' : 'no'), [paneHidden])
 
   const showResult = setResult
+  const { autoSave, liveErrors } = usePreferences()
   const [live, setLive] = useState<Problem[]>([])
   useEffect(() => onLiveProblems(setLive), [])
   // The compiler's word counts until a file is edited. After that, what is found while typing does.
   const problems = useMemo(() => {
     const built = result?.problems ?? []
     const files = new Set(built.map((problem) => problem.path))
-    return [...built, ...live.filter((problem) => !files.has(problem.path))]
-  }, [live, result])
+    return liveErrors ? [...built, ...live.filter((problem) => !files.has(problem.path))] : built
+  }, [live, liveErrors, result])
   const forgetBuilt = useCallback((path: string) => {
-    if (languageStatus().status !== 'ready') return
+    if (languageStatus().status !== 'ready' || !preferences().liveErrors) return
     setResult((last) => last?.problems.some((problem) => problem.path === path)
       ? { ...last, problems: last.problems.filter((problem) => problem.path !== path) }
       : last)
@@ -265,6 +280,21 @@ export function App(): React.JSX.Element {
       busy.current = false
     }
   }, [])
+
+  // Saves every second while there is unsaved text. It waits for other actions, such as renaming a file.
+  useEffect(() => {
+    if (!autoSave || !unsaved.length) return
+    const timer = setInterval(() => {
+      if (busy.current) return
+      busy.current = true
+      const saveAll = async (): Promise<void> => { for (const path of [...tabs.current.keys()]) await save(path) }
+      saveAll().catch((problem) => {
+        clearInterval(timer)
+        setError(messageOf(problem))
+      }).finally(() => { busy.current = false })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [autoSave, save, unsaved])
 
   const switchSketch = useCallback(
     (pick: () => Promise<Sketch | null>) =>
@@ -400,9 +430,11 @@ export function App(): React.JSX.Element {
         if (path) void run(() => save(path))
       },
       'close-tab': () => {
-        if (current.current) void closeTab(current.current)
+        if (settingsOpen) closeSettings()
+        else if (current.current) void closeTab(current.current)
       },
-      search: focusSearch,
+      settings: openSettings,
+      search: () => { if (!settingsOpen) focusSearch() },
       'move-console': moveConsole,
       'toggle-pane': togglePane,
       verify: () => void verify(),
@@ -416,7 +448,7 @@ export function App(): React.JSX.Element {
         })
     }
     return window.embed.onMenu((command) => actions[command]())
-  }, [closeTab, focusSearch, moveConsole, togglePane, run, save, settle, switchSketch, upload, verify])
+  }, [closeSettings, closeTab, focusSearch, moveConsole, openSettings, settingsOpen, togglePane, run, save, settle, switchSketch, upload, verify])
 
   useEffect(() => {
     void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem)))
@@ -526,15 +558,16 @@ export function App(): React.JSX.Element {
   const info = PANELS.find((item) => item.id === panel)!
 
   return (
-    <div className="app" data-pane={paneHidden ? 'hidden' : 'shown'}>
+    <>
+    <div className="app" data-pane={paneHidden ? 'hidden' : 'shown'} inert={settingsOpen}>
       <header className="glass-top drag">
         <img src={appIcon} alt="" />
         <strong>Embed</strong>
         <button className="round" title="Search" aria-label="Search" onClick={focusSearch}>
           <Search size={16} />
         </button>
-        <button className="round" title="Settings" aria-label="Settings" aria-pressed={panel === 'settings'} onClick={() => openPanel('settings')}>
-          <Settings size={16} />
+        <button className="round" title="Settings" aria-label="Settings" aria-haspopup="dialog" onClick={openSettings}>
+          <Gear size={16} />
         </button>
       </header>
 
@@ -544,7 +577,7 @@ export function App(): React.JSX.Element {
             <PanelLeftOpen size={20} strokeWidth={1.6} />
           </button>
         )}
-        {PANELS.filter(({ id }) => id !== 'settings').map(({ id, label, icon: Icon }) => (
+        {PANELS.map(({ id, label, icon: Icon }) => (
           <button key={id} title={label} aria-label={label} aria-pressed={panel === id && !paneHidden} onClick={() => { openPanel(id); setQuery('') }}>
             <Icon size={20} strokeWidth={1.6} />
           </button>
@@ -812,7 +845,9 @@ export function App(): React.JSX.Element {
         </div>
         <StatusBar code={codeEditor} sketch={sketch?.root ?? null} />
       </main>
-      <Toasts items={toasts} onDismiss={dismissToast} />
     </div>
+    {settingsOpen && <Settings onClose={closeSettings} onError={showError} onSuccess={showSuccess} />}
+    <Toasts items={toasts} onDismiss={dismissToast} />
+    </>
   )
 }

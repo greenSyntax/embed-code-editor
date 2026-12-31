@@ -2,9 +2,10 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { ChevronDown, ChevronUp, Clock, Download, Filter, Plug, Search, SendHorizontal, Trash2, Unplug } from 'lucide-react'
 import { BAUD_RATES, type Device } from '../../shared/api'
 import { shortPort } from './Devices'
+import { changePreference, usePreferences } from './preferences'
 import { addSentText, cleanLine, clearSerialLog, connectByItself, leaveAlone, onSerialChange, serialLog, serialStatus, type LogLine } from './serial'
 
-const LINE_ENDINGS = { '\n': 'New line', '\r': 'Carriage return', '\r\n': 'Both', '': 'No line ending' }
+export const LINE_ENDINGS: Record<string, string> = { '\n': 'New line', '\r': 'Carriage return', '\r\n': 'Both', '': 'No line ending' }
 /** More rows than this would slow the page down. The saved log has them all. */
 const MAX_ROWS = 1000
 
@@ -60,8 +61,7 @@ interface Props {
 export function SerialMonitor({ target, logText, onNeedDevice, onError, onSuccess }: Props): React.JSX.Element {
   const log = useSyncExternalStore(onSerialChange, serialLog)
   const state = useSyncExternalStore(onSerialChange, serialStatus)
-  const [baud, setBaud] = useSaved('serial-baud', '9600')
-  const [ending, setEnding] = useSaved('serial-ending', '\n')
+  const { baud, lineEnding: ending, autoConnect } = usePreferences()
   const [times, setTimes] = useSaved('serial-times', 'no')
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -90,19 +90,19 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
 
   const address = target?.address
   useEffect(() => {
-    if (!address) return
+    if (!address || !autoConnect) return
     // Clears "Connect your board". If it was unplugged in the meantime, there is nothing to report.
-    connectByItself(address, Number(baud)).then((opened) => { if (opened) onError(null) }, () => {})
+    connectByItself(address, baud).then((opened) => { if (opened) onError(null) }, () => {})
     // Changing the speed connects again by itself.
-  }, [address])
+  }, [address, autoConnect])
 
   const attempt = (action: () => Promise<unknown>): void => void action().catch(onError)
-  const connect = (speed: string): void => {
+  const connect = (speed: number): void => {
     const port = state.status === 'off' ? target?.address : state.port
     if (!port) return onNeedDevice()
     leaveAlone(false)
     onError(null)
-    attempt(() => window.embed.openSerial(port, Number(speed)))
+    attempt(() => window.embed.openSerial(port, speed))
   }
   const send = (): void => {
     if (state.status !== 'connected') return
@@ -154,8 +154,9 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
             title="Speed in baud. It must match Serial.begin in the sketch."
             value={baud}
             onChange={(event) => {
-              setBaud(event.target.value)
-              if (state.status !== 'off') connect(event.target.value)
+              const speed = Number(event.target.value)
+              attempt(() => changePreference('baud', speed))
+              if (state.status !== 'off') connect(speed)
             }}
           >
             {BAUD_RATES.map((rate) => <option key={rate} value={rate}>{rate}</option>)}
@@ -223,7 +224,7 @@ export function SerialMonitor({ target, logText, onNeedDevice, onError, onSucces
           <input value={message} placeholder="Send a message to the board" aria-label="Message to send" onChange={(event) => setMessage(event.target.value)} />
         </label>
         <span className="select">
-          <select aria-label="Line ending" title="Added to the end of each message" value={ending} onChange={(event) => setEnding(event.target.value)}>
+          <select aria-label="Line ending" title="Added to the end of each message" value={ending} onChange={(event) => { const { value } = event.target; attempt(() => changePreference('lineEnding', value)) }}>
             {Object.entries(LINE_ENDINGS).map(([value, name]) => <option key={name} value={value}>{name}</option>)}
           </select>
           <ChevronDown size={13} aria-hidden />

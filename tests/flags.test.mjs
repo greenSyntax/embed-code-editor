@@ -16,6 +16,8 @@ before(async () => {
   temp = await mkdtemp(join(tmpdir(), 'embed-flags-'))
   const cli = join(temp, 'arduino-cli')
   await writeFile(cli, `#!/bin/sh
+# Without exec, stopping this script would leave the real program running.
+case "$1" in compile) ;; *) exec "${exe}" "$@" ;; esac
 "${exe}" "$@"
 code=$?
 while [ $# -gt 0 ]; do

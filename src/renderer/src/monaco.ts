@@ -4,6 +4,7 @@ import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
 import { followModel } from './language'
+import { onPreferences, preferences } from './preferences'
 import { syntax } from './syntax'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
@@ -129,15 +130,28 @@ export const markProblems = (model: editor.ITextModel, problems: Problem[]): voi
     })
   )
 
+/** The parts of the editor that can be changed in Settings. */
+function chosenOptions(): editor.IEditorOptions & editor.IGlobalEditorOptions {
+  const { fontSize, tabSize, wordWrap, suggestions } = preferences()
+  return {
+    fontSize,
+    lineHeight: Math.round(fontSize * 1.86),
+    tabSize,
+    wordWrap: wordWrap ? 'on' : 'off',
+    // With these off, Control+Space still shows suggestions.
+    quickSuggestions: suggestions ? { other: true, comments: false, strings: false } : false,
+    suggestOnTriggerCharacters: suggestions,
+    parameterHints: { enabled: suggestions }
+  }
+}
+
 export const createEditor = (element: HTMLElement): editor.IStandaloneCodeEditor => {
   const instance = editor.create(element, {
     model: null,
     theme: 'embed-dark',
     fontFamily: "'Fira Code', monospace",
     fontLigatures: true,
-    fontSize: 14,
-    lineHeight: 26,
-    tabSize: 2,
+    ...chosenOptions(),
     automaticLayout: true,
     minimap: { enabled: false },
     overviewRulerBorder: false,
@@ -148,6 +162,8 @@ export const createEditor = (element: HTMLElement): editor.IStandaloneCodeEditor
     fixedOverflowWidgets: true
   })
   // Monaco measures characters once, so measure again when the font is ready.
+  const stop = onPreferences(() => instance.updateOptions(chosenOptions()))
+  instance.onDidDispose(stop)
   void document.fonts.load("14px 'Fira Code'").then(() => editor.remeasureFonts())
   return instance
 }

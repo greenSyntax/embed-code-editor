@@ -19,7 +19,8 @@ before(async () => {
   packages = join(temp, 'packages dir')
   const clone = { recursive: true, mode: constants.COPYFILE_FICLONE }
   await mkdir(join(packages, 'data', 'packages'), { recursive: true })
-  await cp(join(SHARED, 'downloads'), join(packages, 'downloads'), clone)
+  // Settings can clear these. Then the package is downloaded, which needs the internet.
+  if (existsSync(join(SHARED, 'downloads'))) await cp(join(SHARED, 'downloads'), join(packages, 'downloads'), clone)
   await cp(join(SHARED, 'data', 'packages', 'builtin'), join(packages, 'data', 'packages', 'builtin'), clone)
   for (const name of await readdir(join(SHARED, 'data'))) {
     if (/index\.json/.test(name)) await cp(join(SHARED, 'data', name), join(packages, 'data', name), clone)

@@ -53,6 +53,8 @@ npm test            # Build, then run all tests
 - Text is plain and short, and says what to do next. No jargon.
 - Results and errors appear as toasts, through `showSuccess` and `setError` in `App.tsx`.
 
+**Adding a setting** takes three edits: its type, default and allowed values in `src/shared/preferences.ts`, its control in `Settings.tsx`, and the code that uses it. Read it with `preferences()` or `usePreferences()`. The main process refuses any value that isn't in `CHOICES`.
+
 **Tests**
 - Every feature and bug fix gets a test that uses the real app through `tests/launch.mjs`.
 - Tests must not need the internet or a connected board. Use a local server or a stand-in, as `boards.test.mjs` and `devices.test.mjs` do. Never upload to a real device from a test: use `fake-uno.py`, as `upload.test.mjs` does.
@@ -75,10 +77,12 @@ npm test            # Build, then run all tests
 - **Upload ports:** don't pass `--protocol`. arduino-cli then refuses ports it hasn't detected, including the simulated board.
 - **`npm run dev`:** changes in `src/main` and `src/preload` need a restart. Changes to `.ts` and `.tsx` files in `src/renderer` can reload the page and lose unsaved text in the open sketch, so check before editing while someone is using the app.
 - **Large downloads:** arduino-cli's network timeout covers the whole file, not just connecting, so installs go through `runWithProgress`, which raises it.
+- **Compiler warnings:** files that were already compiled don't show warnings again. See `useWarnings()` in `build.ts`.
+- **End of file in tests:** `Control+End` does nothing on a Mac. Use `Meta+ArrowDown` there.
 - **Memory use:** the ESP8266 package prints its sizes as text instead of reporting them. See `memory()` in `build.ts`.
 - **Unknown processors:** clangd reads nothing if a board's flags name a processor it doesn't know. `language.ts` removes `-mtune` for this, through a `.clangd` file in its run folder.
 - **New Picos:** they have no serial port. Their device has `drive: true`.
 
 ## Not built yet
 
-Go to Definition, debugger, Settings screen and installers. Some have placeholder views in `App.tsx`. Don't describe them as working.
+Go to Definition, debugger and installers. The debugger has a placeholder view in `App.tsx`. Don't describe them as working.

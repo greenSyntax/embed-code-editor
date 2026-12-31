@@ -24,6 +24,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Board options:** change settings such as flash size, partitions or processor for the chosen board
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
+- **Settings:** font size, tab size, word wrap, automatic saving, code help, compiler warnings, Serial Monitor defaults, and clearing leftover downloads (⌘,)
 - **Devices:** see USB boards as they are plugged in and unplugged
 
 ## Planned

@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
+import { CONTACT_EMAIL } from '../shared/api'
 import type { Board, BoardOption, BoardsState, BuildResult, FileAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardOptions, boardsState, boardToErase, chooseBoard, installPackage, refreshBoards,
@@ -21,6 +22,8 @@ import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
 import { canDelete, createFile, createSketch, deleteFile, gitBranch, loadSketch, readSketchFile, renameFile, renameSketch, writeSketchFile } from './sketch'
+import { changePreferences, preferences } from './settings'
+import { clearDownloads, storageUse } from './storage'
 
 const isMac = process.platform === 'darwin'
 
@@ -119,7 +122,7 @@ function createWindow(): void {
   })
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
+    if (url.startsWith('https://') || url === `mailto:${CONTACT_EMAIL}`) void shell.openExternal(url)
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -142,8 +145,24 @@ function buildMenu(): void {
       else createWindow()
     }
   })
+  const openSettings = command('Settings…', 'CmdOrCtrl+,', 'settings')
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac ? [{ role: 'appMenu' as const }] : []),
+    ...(isMac ? [{
+      role: 'appMenu' as const,
+      submenu: [
+        { role: 'about' as const },
+        { type: 'separator' as const },
+        openSettings,
+        { type: 'separator' as const },
+        { role: 'services' as const },
+        { type: 'separator' as const },
+        { role: 'hide' as const },
+        { role: 'hideOthers' as const },
+        { role: 'unhide' as const },
+        { type: 'separator' as const },
+        { role: 'quit' as const }
+      ]
+    }] : []),
     {
       label: 'File',
       submenu: [
@@ -152,7 +171,7 @@ function buildMenu(): void {
         { type: 'separator' },
         command('Save', 'CmdOrCtrl+S', 'save'),
         command('Close Tab', 'CmdOrCtrl+W', 'close-tab'),
-        ...(isMac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const }])
+        ...(isMac ? [] : [{ type: 'separator' as const }, openSettings, { type: 'separator' as const }, { role: 'quit' as const }])
       ]
     },
     { role: 'editMenu' },
@@ -185,8 +204,10 @@ function openRoot(): string {
   return sketchRoot
 }
 
+const needsLanguage = (): boolean => preferences().suggestions || preferences().liveErrors
+
 /** The language server reads boards, libraries and new files only when it starts. */
-const restartLanguage = (): void => void startLanguage(sketchRoot, targetBoard())
+const restartLanguage = (): void => void startLanguage(needsLanguage() ? sketchRoot : null, targetBoard())
 
 function remember(sketch: Sketch): Sketch {
   stopBuild()
@@ -419,6 +440,25 @@ function registerIpc(): void {
     if (toolsBusy()) throw new Error('Wait for the install to finish.')
     return board
   }
+  ipcMain.handle('preferences:get', (event) => {
+    assertTrusted(event)
+    return preferences()
+  })
+  ipcMain.handle('preferences:change', (event, change: unknown) => {
+    assertTrusted(event)
+    const before = needsLanguage()
+    const next = changePreferences(change)
+    if (needsLanguage() !== before) restartLanguage()
+    return next
+  })
+  ipcMain.handle('storage:use', (event) => {
+    assertTrusted(event)
+    return storageUse()
+  })
+  ipcMain.handle('storage:clear', (event) => {
+    assertTrusted(event)
+    return clearDownloads()
+  })
   ipcMain.handle('build:verify', (event) => {
     assertTrusted(event)
     return verifySketch(openRoot(), boardForBuild())

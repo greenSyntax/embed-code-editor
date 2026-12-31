@@ -224,6 +224,27 @@ form.serial-bar { padding: 6px 16px 8px; }
 .boards summary { padding: 9px 16px; }
 .boards small { color: #d3d6d8; font-size: 12px; }
 .boards .file { padding-left: 16px; text-align: left; }
+.backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.5); -webkit-app-region: no-drag; }
+.settings { position: relative; display: grid; grid-template-columns: 168px minmax(0, 1fr); width: min(640px, 100%); height: min(420px, 100%); overflow: hidden; border-radius: 14px; background: var(--raised); box-shadow: 0 24px 70px rgb(0 0 0 / 0.6); outline: 0; }
+.settings nav { display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; background: rgb(0 0 0 / 0.22); }
+.settings h1 { padding: 0 12px 10px; font-size: 15px; font-weight: 600; }
+.settings nav .file { flex: none; padding: 0 12px; }
+.settings-body { min-height: 0; overflow: auto; padding: 16px 10px; }
+.settings h2 { padding: 0 16px 8px; font-size: 15px; font-weight: 600; }
+.settings > .icon { position: absolute; top: 12px; right: 12px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 5px 16px; }
+.setting > :first-child { min-width: 0; }
+.setting > :last-child { flex: none; }
+.setting small { display: block; color: #d3d6d8; font-size: 12px; line-height: 1.35; }
+.setting select { appearance: none; max-width: 180px; height: 28px; padding: 0 26px 0 10px; border: 0; border-radius: 6px; background: rgb(0 0 0 / 0.35); color: inherit; font: inherit; font-size: 12px; text-overflow: ellipsis; }
+.setting button:disabled { opacity: 0.5; }
+.about-us { display: grid; gap: 6px; justify-items: start; padding: 4px 16px; }
+.about-us small { color: #d3d6d8; font-size: 12px; }
+.about-us a { color: #a9afff; overflow-wrap: anywhere; user-select: text; }
+.switch { appearance: none; position: relative; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: rgb(0 0 0 / 0.45); transition: background 120ms; }
+.switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #d3d6d8; transition: transform 120ms; }
+.switch:checked { background: var(--accent); }
+.switch:checked::before { background: #ffffff; transform: translateX(14px); }
 .options label { display: grid; gap: 4px; padding: 5px 16px; }
 .options .select, .options select { min-width: 0; width: 100%; }
 .options select { appearance: none; height: 28px; padding: 0 28px 0 10px; border: 0; border-radius: 6px; background: rgb(0 0 0 / 0.35); color: inherit; font: inherit; font-size: 12px; text-overflow: ellipsis; }

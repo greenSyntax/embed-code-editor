@@ -1,13 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { app } from 'electron'
 import type { Board, BuildResult, MemoryUse, Problem, UploadResult } from '../shared/api'
 import { placeSemicolon } from '../shared/semicolon'
 import { sourceArgs } from './boards'
 import { stopTree } from './processes'
+import { preferences } from './settings'
 import { arduinoTools, MISSING_TOOLS } from './tools'
 
 interface Note {
@@ -135,15 +136,29 @@ function buildFolder(root: string, board: Board): string {
   return join(app.getPath('userData'), 'builds', id)
 }
 
+/** Files that were already compiled don't show their warnings again, so compile them anew when the level changes. */
+async function useWarnings(folder: string, level: string): Promise<void> {
+  const note = `${folder}.warnings`
+  const last = await readFile(note, 'utf8').catch(() => 'default')
+  if (last === level) return
+  await Promise.all(['sketch', 'libraries'].map((part) => rm(join(folder, part), { recursive: true, force: true })))
+  await mkdir(folder, { recursive: true })
+  await writeFile(note, level)
+}
+
 async function compile(root: string, board: Board): Promise<BuildResult> {
   const empty = { problems: [], flash: null, ram: null, upload: null }
   const stoppedResult: BuildResult = { status: 'stopped', output: 'Build stopped.', ...empty }
+  const { warnings, fullOutput } = preferences()
+  const folder = buildFolder(root, board)
+  await useWarnings(folder, warnings)
   if (stopped) return stoppedResult
   const { out, err } = await runTool([
-    'compile', '--json', '--warnings', 'default',
+    'compile', '--json', '--warnings', warnings,
+    ...(fullOutput ? ['--verbose'] : []),
     '--fqbn', board.fqbn,
     ...sourceArgs(),
-    '--build-path', buildFolder(root, board),
+    '--build-path', folder,
     root
   ])
   if (stopped) return stoppedResult
@@ -204,6 +219,7 @@ async function send(root: string, board: Board, port: string): Promise<UploadRes
   if (stopped) return stoppedResult
   const { out, err } = await runTool([
     'upload', '--json',
+    ...(preferences().fullOutput ? ['--verbose'] : []),
     '--fqbn', board.fqbn,
     ...sourceArgs(),
     '--port', port,
