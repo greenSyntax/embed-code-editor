@@ -9,7 +9,7 @@ import {
   removePackage, removeSource, setBoardOption, targetBoard
 } from './boards'
 import { emptySketch, uploadSketch, verifySketch } from './build'
-import { closePiFiles, createPiFile, deletePiFile, listPiFiles, readPiFile, renamePiFile, writePiFile } from './piFiles'
+import { createPiFile, deletePiFile, keepPi, listPiFiles, readPiFile, renamePiFile, writePiFile } from './piFiles'
 import { checkPython } from './python'
 import { isBuilding, oneAtATime, stopBuild } from './runner'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
@@ -26,7 +26,8 @@ import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
 import { canDelete, canDeleteFolder, createFile, createFolder, createSketch, deleteFile, deleteFolder, gitBranch, loadSketch, readSketchFile, renameFile, renameFolder, renameSketch, writeSketchFile } from './sketch'
-import { addPi, choosePi, pisState, removePi, runOnPi } from './pi'
+import type { PisState } from '../shared/pi'
+import { addPi, choosePi, onPiState, pisState, removePi, runOnPi } from './pi'
 import { changePreferences, preferences } from './settings'
 import { closeTerminal, onTerminal, openTerminal, resizeTerminal, writeTerminal } from './terminal'
 import { clearDownloads, downloadsSize, packagesSize } from './storage'
@@ -112,6 +113,10 @@ function createWindow(): void {
       if (window && !window.isDestroyed()) window.webContents.send('terminal:end')
     }
   )
+  onPiState(() => {
+    if (window && !window.isDestroyed()) window.webContents.send('pi:state', pisState())
+  })
+  keepPi(pisState().chosen)
   onLanguageState((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('language:state', state)
   })
@@ -131,7 +136,7 @@ function createWindow(): void {
     stopWatchingDevices()
     stopLanguage()
     closeTerminal()
-    closePiFiles()
+    keepPi(null)
     void closeSerial()
     window = null
     sketchRoot = null
@@ -624,18 +629,21 @@ function registerIpc(): void {
     assertTrusted(event)
     return pisState()
   })
+  const keepChosen = async (change: PisState | Promise<PisState>): Promise<PisState> => {
+    keepPi((await change).chosen)
+    return pisState()
+  }
   ipcMain.handle('pi:add', (event, host: unknown, user: unknown, password: unknown) => {
     assertTrusted(event)
-    return addPi(String(host), String(user), String(password))
+    return keepChosen(addPi(String(host), String(user), String(password)))
   })
   ipcMain.handle('pi:choose', (event, id: unknown) => {
     assertTrusted(event)
-    return choosePi(String(id))
+    return keepChosen(choosePi(String(id)))
   })
   ipcMain.handle('pi:remove', (event, id: unknown) => {
     assertTrusted(event)
-    closePiFiles()
-    return removePi(String(id))
+    return keepChosen(removePi(String(id)))
   })
   ipcMain.handle('pi:files', (event, id: unknown, folder: unknown) => {
     assertTrusted(event)

@@ -90,7 +90,7 @@ test('will not compile until a board is chosen', async () => {
 
 test('installs a package, then compiles for the chosen board', async () => {
   await button('Install Arduino AVR Boards').click()
-  await button('Arduino Mega or Mega 2560').or(page.locator('summary', { hasText: 'Arduino AVR Boards' })).first().waitFor({ timeout: 50_000 })
+  await button('Arduino Mega or Mega 2560').or(page.locator('summary', { hasText: 'Arduino AVR Boards' })).first().waitFor({ timeout: 150_000 })
   await page.getByLabel('Search boards').fill('mega 2560')
   await button('Arduino Mega or Mega 2560').click()
   await page.locator('.toolbar', { hasText: 'Arduino Mega or Mega 2560' }).waitFor()

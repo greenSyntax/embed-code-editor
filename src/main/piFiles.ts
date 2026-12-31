@@ -1,6 +1,6 @@
-import type { SFTPWrapper, Stats } from 'ssh2'
+import type { Client, SFTPWrapper, Stats } from 'ssh2'
 import type { PiFile } from '../shared/pi'
-import { connectSaved } from './pi'
+import { connectSaved, isFinal, setOnline } from './pi'
 
 // Shows and changes the files in a Raspberry Pi's home folder, over SFTP.
 // Paths are relative to that folder. Hidden files, such as sign-in keys, are left out.
@@ -8,25 +8,42 @@ import { connectSaved } from './pi'
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const MAX_LISTED = 2000
 const ANSWER_LIMIT = 20_000
-/** An unused connection is closed after this. The next request connects again. */
-const IDLE_LIMIT = 5 * 60_000
+/** How long to wait before connecting again by itself. */
+const RETRY_AFTER = 15_000
 const NO_SUCH_FILE = 2
 const NOT_ALLOWED = 3
 
-interface Connection { id: string; ready: Promise<SFTPWrapper>; close: () => void }
+interface Connection { id: string; ready: Promise<Client>; sftp?: Promise<SFTPWrapper>; close: () => void }
 let connection: Connection | null = null
-let idle: NodeJS.Timeout | undefined
+/** The Pi to stay connected to, so the app can show whether it can be reached. */
+let kept: string | null = null
+let retry: NodeJS.Timeout | undefined
 
-export function closePiFiles(): void {
-  clearTimeout(idle)
+function disconnect(): void {
   const old = connection
   connection = null
+  setOnline(null)
   old?.close()
+}
+
+/** Stays connected to this Pi until another one is given. Null ends the connection. */
+export function keepPi(id: string | null): void {
+  clearTimeout(retry)
+  kept = id
+  if (connection?.id !== id) disconnect()
+  if (id) connected(id).ready.catch(() => {})
+}
+
+function lost(mine: Connection, error?: Error): void {
+  if (connection !== mine) return
+  disconnect()
+  clearTimeout(retry)
+  if (kept && !(error && isFinal(error))) retry = setTimeout(() => keepPi(kept), RETRY_AFTER)
 }
 
 function connected(id: string): Connection {
   if (connection?.id === id) return connection
-  closePiFiles()
+  disconnect()
   let closed = false
   let end = (): void => {}
   const mine: Connection = {
@@ -34,12 +51,13 @@ function connected(id: string): Connection {
     close: () => { closed = true; end() },
     ready: connectSaved(id).then(({ client }) => {
       end = () => client.end()
+      client.once('close', () => lost(mine))
       if (closed) end()
-      client.once('close', () => { if (connection === mine) closePiFiles() })
-      return new Promise<SFTPWrapper>((resolve, reject) => client.sftp((error, sftp) => (error ? reject(error) : resolve(sftp))))
+      else setOnline(id)
+      return client
     })
   }
-  mine.ready.catch(() => { if (connection === mine) closePiFiles() })
+  mine.ready.catch((error: Error) => lost(mine, error))
   connection = mine
   return mine
 }
@@ -49,15 +67,15 @@ type Done<T> = (error: Error | null | undefined, value?: T) => void
 /** Runs one request, and says what went wrong in plain words. */
 async function request<T = void>(id: string, name: string, work: (sftp: SFTPWrapper, done: Done<T>) => void): Promise<T> {
   const mine = connected(id)
-  const sftp = await mine.ready
-  clearTimeout(idle)
-  idle = setTimeout(closePiFiles, IDLE_LIMIT)
+  const client = await mine.ready
+  mine.sftp ??= new Promise((resolve, reject) => client.sftp((error, opened) => (error ? reject(error) : resolve(opened))))
+  const sftp = await mine.sftp
   let timer: NodeJS.Timeout | undefined
   try {
     return await new Promise<T>((resolve, reject) => {
       timer = setTimeout(() => {
         reject(new Error('timeout'))
-        if (connection === mine) closePiFiles()
+        lost(mine)
       }, ANSWER_LIMIT)
       work(sftp, (error, value) => (error ? reject(error) : resolve(value as T)))
     })

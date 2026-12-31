@@ -69,6 +69,7 @@ test('shows the files as soon as a Pi is connected', async () => {
   await page.getByLabel('Password').fill('berry')
   await button('Connect').click()
   await item('projects').waitFor()
+  await files().getByRole('img', { name: 'Connected', exact: true }).waitFor()
   await item('notes for me.txt').waitFor()
   // The app's own key is in a hidden folder.
   assert.equal(await item('.ssh').count(), 0)
@@ -84,6 +85,11 @@ test('opens a file and saves it back to the Pi', async () => {
   await page.keyboard.press('End')
   await page.keyboard.type(' # changed é')
   await page.getByLabel('Unsaved changes').waitFor()
+  // It shows at the top too, in place of "No device connected".
+  const pill = page.locator('.toolbar .pill', { hasText: 'Raspberry Pi Zero W' })
+  await pill.locator('span + .lucide-wifi').waitFor()
+  await pill.getByRole('img', { name: 'Connected', exact: true }).waitFor()
+  assert.equal(await page.locator('.pill', { hasText: 'No device' }).count(), 0)
   await shot('open')
   await save()
   await page.getByLabel('Unsaved changes').waitFor({ state: 'detached' })
@@ -153,11 +159,14 @@ test('creates, renames and deletes', async () => {
 
 test('connects again after the connection was lost, and finds new files', async () => {
   pi.drop()
+  const light = files().getByRole('img', { name: 'Not connected' })
+  await light.waitFor()
   await writeFile(join(home, 'later.txt'), 'later')
   await until(async () => {
     await button('Refresh files on the Pi').click()
     return item('later.txt').waitFor({ timeout: 1000 }).then(() => true, () => false)
   })
+  await files().getByRole('img', { name: 'Connected', exact: true }).waitFor()
   // The folders that were open still are.
   await item('pump.py').waitFor()
   await button('Devices').click()
@@ -173,5 +182,20 @@ test('says so when a file cannot be saved, and keeps its text', async () => {
   await pi.close()
   await save()
   await page.locator('.toast.error').waitFor()
+  await files().getByRole('img', { name: 'Not connected' }).waitFor()
+  await page.locator('.pill', { hasText: 'No device connected' }).waitFor()
+  await shot('off')
   await page.getByLabel('Unsaved changes').waitFor()
+})
+
+test('connects again by itself, also after the app starts again', async () => {
+  const { port } = pi
+  pi = await fakePi(home, { port, hostKey: pi.hostKey })
+  // The app tries every 15 seconds.
+  await files().getByRole('img', { name: 'Connected', exact: true }).waitFor({ timeout: 25_000 })
+  await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+  ;({ app, page } = await launch(temp, root))
+  await button('Devices').click()
+  await page.getByRole('region', { name: 'Raspberry Pi', exact: true }).getByRole('img', { name: 'Connected', exact: true }).waitFor()
+  await shot('devices')
 })

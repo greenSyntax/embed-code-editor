@@ -11,6 +11,8 @@ export interface PisState {
   pis: Pi[]
   /** The ID of the one that runs programs, or null. */
   chosen: string | null
+  /** The ID of the one the app is connected to now, or null. */
+  online: string | null
 }
 
 /** A file or folder on a Raspberry Pi. */

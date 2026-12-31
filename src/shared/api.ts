@@ -290,6 +290,8 @@ export interface EmbedApi {
   onUploading(listener: () => void): () => void
   /** Raspberry Pis that the person added. */
   pis(): Promise<PisState>
+  /** Called when the connection to the chosen Pi opens or is lost. */
+  onPis(listener: (state: PisState) => void): () => void
   /** Connects with a password, which isn't saved, or without one with the person's own SSH key. Then chooses the Pi. */
   addPi(host: string, user: string, password: string): Promise<PisState>
   choosePi(id: string): Promise<PisState>

@@ -26,8 +26,19 @@ const chosen = (): SavedPi | undefined => saved().find((pi) => pi.id === setting
 
 export const pisState = (): PisState => ({
   pis: saved().map(({ id, host, user, name }): Pi => ({ id, host, user, name })),
-  chosen: chosen()?.id ?? null
+  chosen: chosen()?.id ?? null,
+  online
 })
+
+let online: string | null = null
+let onChange = (): void => {}
+export const onPiState = (listener: () => void): void => { onChange = listener }
+/** Set by the connection in piFiles.ts. */
+export function setOnline(id: string | null): void {
+  if (online === id) return
+  online = id
+  onChange()
+}
 
 /** This app's key pair, made the first time it is needed. */
 function keys(): { private: string; public: string } {
@@ -54,6 +65,9 @@ function addressOf(host: string): { host: string; port: number } {
 const OTHER_PI = 'This is not the same Raspberry Pi as before, so nothing was sent. If you set yours up again, remove it from the list and add it again.'
 
 const REFUSED = 'The Raspberry Pi did not accept the user name or password.'
+
+/** True when trying again by itself can't help. Repeated refusals can also make a Pi block this computer. */
+export const isFinal = (error: Error): boolean => error.message === REFUSED || error.message === OTHER_PI
 
 /** What to do about a failed connection, in plain words. */
 function explain(error: Error & { level?: string; code?: string }, host: string): Error {
@@ -185,7 +199,8 @@ export async function addPi(host: string, user: string, password: string): Promi
 export async function connectSaved(id: string): Promise<{ client: Client }> {
   const pi = saved().find((item) => item.id === id)
   if (!pi) throw new Error('That Raspberry Pi is no longer in the list.')
-  return connect(pi, { privateKey: keys().private })
+  // Notices within about 20 seconds that the Pi is gone.
+  return connect(pi, { privateKey: keys().private, keepaliveInterval: 5000 })
 }
 
 export function choosePi(id: string): PisState {

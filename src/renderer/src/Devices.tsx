@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Usb } from 'lucide-react'
 import type { Device, DeviceState } from '../../shared/api'
 
 /** A port without the part that is the same for every port on a Mac or Linux. */
@@ -42,6 +42,7 @@ function Row({ device, selected, onChoose, detecting, onDetect }: RowProps): Rea
           </small>
           {device.serialNumber && <small>Serial {device.serialNumber}</small>}
         </span>
+        {device.usb && <Usb size={16} aria-hidden />}
         {selected && <Check size={16} aria-hidden />}
       </button>
       {device.usb && device.connected && (

@@ -64,6 +64,8 @@ test('shows a board as disconnected when unplugged, then connected again', { ski
   await row('Arduino Uno').getByText('Disconnected').waitFor()
   // The only board left is the one uploads go to.
   await page.getByRole('button', { name: 'usbserial-0001', exact: true }).waitFor()
+  // The logo is at the right of the name.
+  await page.locator('.toolbar .pill span + .lucide-usb').waitFor()
   if (process.env.SCREENSHOT_DEVICES) await page.screenshot({ path: process.env.SCREENSHOT_DEVICES })
   await emit('add', UNO)
   await page.getByRole('button', { name: '2 devices connected' }).waitFor()

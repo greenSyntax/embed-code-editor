@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { ChevronDown, File, FileText, Folder, LoaderCircle, Plus, RotateCcw } from 'lucide-react'
 import { fromPiTab, piTab, type Pi, type PiFile } from '../../shared/pi'
+import { PiLight } from './Pis'
 import { fileName, NameBox, type NewName, type Renaming } from './Files'
 
 interface Props {
   pi: Pi
+  online: boolean
   /** The open tab. */
   active: string | null
   onOpen: (tab: string) => void
@@ -23,7 +25,7 @@ const inside = (folder: string, name: string): string => (folder ? `${folder}/${
 const last = new Map<string, { lists: Record<string, PiFile[]>; open: string[] }>()
 
 /** The files in a Raspberry Pi's home folder. Folders are read when they are opened. */
-export function PiFiles({ pi, active, onOpen, onMoved, onDeleted, onError, onSuccess }: Props): React.JSX.Element {
+export function PiFiles({ pi, online, active, onOpen, onMoved, onDeleted, onError, onSuccess }: Props): React.JSX.Element {
   const [lists, setLists] = useState<Record<string, PiFile[]>>(() => last.get(pi.id)?.lists ?? {})
   const [open, setOpen] = useState<string[]>(() => last.get(pi.id)?.open ?? [])
   const [loading, setLoading] = useState(0)
@@ -159,6 +161,7 @@ export function PiFiles({ pi, active, onOpen, onMoved, onDeleted, onError, onSuc
   return (
     <section className="pis pi-files" aria-label="Files on the Raspberry Pi">
       <header>
+        <PiLight online={online} />
         <h2 title={`${pi.user}@${pi.host}`}>{pi.name}</h2>
         {loading > 0 && <LoaderCircle className="spin" size={14} role="img" aria-label="Loading files" />}
         <button className="icon" title="Refresh" aria-label="Refresh files on the Pi" disabled={loading > 0} onClick={() => void refresh()}><RotateCcw size={14} /></button>

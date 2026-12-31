@@ -251,6 +251,7 @@ form.serial-bar { padding: 6px 16px 8px; }
 .device .light { margin-top: 6px; }
 .device > span { min-width: 0; overflow-wrap: anywhere; }
 .device strong { display: block; font-weight: 600; }
+.device svg ~ svg { margin-left: 0; }
 .device .port { display: block; font: 12px/1.6 'Fira Code', monospace; font-variant-ligatures: none; }
 .device small { display: block; color: var(--soft); font-size: 12px; }
 .pis { padding: 4px 0 14px; }
@@ -264,7 +265,8 @@ form.serial-bar { padding: 6px 16px 8px; }
 .pis form small { color: var(--soft); font-size: 12px; }
 .pis form div { display: flex; gap: 8px; }
 .pi-files header { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
-.pi-files h2 { flex: 1; min-width: 0; padding: 4px 8px 4px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-files header .light { margin-left: 16px; }
+.pi-files h2 { flex: 1; min-width: 0; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-files li:not(.folder) { display: block; }
 .pi-files .folder .file { padding-left: 12px; }
 .pi-files .inside .empty { padding: 4px 20px; }

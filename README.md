@@ -14,13 +14,14 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 
 ## What works
 
-- **Editor:** create, open and rename sketches, add files of any type and folders with the + button, right-click one to rename or delete it, edit in tabs, search files, and Arduino/C++ syntax colors
+- **Editor:** create, open and rename sketches, add files of any type and folders with the + button, right-click one to rename or delete it, edit in tabs, search files, and syntax colors for Arduino/C++, Python, JSON, shell scripts, YAML, Markdown, INI, HTML, CSS, JavaScript and TypeScript
 - **Code suggestions:** completions, function hints and hover details for the chosen board, your libraries and your own code
 - **Verify:** compile a sketch without a board (⌘R), jump to errors, and see flash and RAM use
 - **Run:** verify and upload with one button, and see the current step
 - **Flush:** clear the board without changing your code. Arduino AVR boards lose the program and EEPROM, ESP boards lose everything in flash, and a Pico loses the program but keeps stored files
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
+- **Connections:** a green circle shows what is connected, with a USB or Wi-Fi logo for how
 - **Files on the Raspberry Pi:** browse its home folder in File Explorer, and open, edit, save, add, rename and delete files there
 - **Terminal:** your own shell in the sketch's folder, next to Output and Problems (⌃`)
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, FolderTree, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
+  Bug, ChevronDown, CircleAlert, Copy, Cpu, Eraser, File, FileChartLine, FileCode, FolderOpen, FolderTree, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, Usb, Wifi, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
@@ -17,7 +17,7 @@ import { Libraries } from './Libraries'
 import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
 import { PiFiles } from './PiFiles'
-import { Pis } from './Pis'
+import { PiLight, Pis } from './Pis'
 import { PI_BOARD } from './boardPins'
 import { preferences, usePreferences } from './preferences'
 import { SerialMonitor } from './SerialMonitor'
@@ -128,8 +128,9 @@ export function App(): React.JSX.Element {
   }, [])
   const [stage, setStage] = useState<keyof typeof STAGES | null>(null)
   const [result, setResult] = useState<BuildResult | null>(null)
-  const [pis, setPis] = useState<PisState>({ pis: [], chosen: null })
+  const [pis, setPis] = useState<PisState>({ pis: [], chosen: null, online: null })
   const pi = pis.pis.find((item) => item.id === pis.chosen) ?? null
+  const piOnline = pi !== null && pi.id === pis.online
   /** What the program on the Pi has printed so far. */
   const [programText, setProgramText] = useState('')
 
@@ -476,6 +477,7 @@ export function App(): React.JSX.Element {
   useEffect(() => window.embed.onProgramStarted(() => setStage((now) => (now === 'sending' ? 'running' : now))), [])
   // As much as the main process keeps.
   useEffect(() => window.embed.onProgramText((text) => setProgramText((all) => (all + text).slice(-200_000))), [])
+  useEffect(() => window.embed.onPis(setPis), [])
   useEffect(() => { void window.embed.pis().then(setPis, (problem) => setError(messageOf(problem))) }, [])
   // Follows new text, unless the person scrolled up to read.
   const outputBody = useRef<HTMLDivElement>(null)
@@ -825,7 +827,7 @@ export function App(): React.JSX.Element {
         {panel === 'pins' && !sketch && <p className="empty">Open or create a sketch to see which pins it uses.</p>}
         {panel === 'explorer' && (pi ? (
           <PiFiles
-            key={pi.id} pi={pi} active={active} onError={showError} onSuccess={showSuccess}
+            key={pi.id} pi={pi} online={piOnline} active={active} onError={showError} onSuccess={showSuccess}
             onOpen={(tab) => void run(() => open(tab))} onMoved={movePiTabs} onDeleted={dropPiTabs}
           />
         ) : (
@@ -872,21 +874,26 @@ export function App(): React.JSX.Element {
               <PanelLeftClose size={18} />
             </button>
           )}
-          {python ? (
-            <button className="pill" title={pi ? `Programs run on ${pi.user}@${pi.host}` : 'Add a Raspberry Pi'} onClick={() => openPanel('devices')}>
-              <Server size={16} aria-hidden /> <span>{pi?.name ?? 'Add a Raspberry Pi'}</span>
+          {!python && (
+            <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
+              <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards'}</span>
+              {!boards && <LoaderCircle className="spin" size={14} aria-hidden />}
             </button>
-          ) : (
-            <>
-          <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
-            <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards'}</span>
-            {!boards && <LoaderCircle className="spin" size={14} aria-hidden />}
-          </button>
-          <button className="pill" title={target ? `Uploads go to ${target.name}${target.drive ? '' : ` on ${target.address}`}` : 'Show devices'} onClick={() => openPanel('devices')}>
-            <i className="light" data-on={connected > 0 || target !== null} aria-hidden />
-            <span>{target ? (target.drive ? 'Pico' : shortPort(target.address)) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
-          </button>
-            </>
+          )}
+          {/* A connected Pi says enough when no board is plugged in. */}
+          {!python && (target || connected > 0 || !piOnline) && (
+            <button className="pill" title={target ? `Uploads go to ${target.name}${target.drive ? '' : ` on ${target.address}`}` : 'Show devices'} onClick={() => openPanel('devices')}>
+              <i className="light" data-on={connected > 0 || target !== null} aria-hidden />
+              <span>{target ? (target.drive ? 'Pico' : shortPort(target.address)) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
+              {(target ? target.usb : connected > 0) && <Usb size={16} aria-hidden />}
+            </button>
+          )}
+          {(python || piOnline) && (
+            <button className="pill" title={pi ? `Python projects run on ${pi.user}@${pi.host}` : 'Add a Raspberry Pi'} onClick={() => openPanel('devices')}>
+              {pi ? <PiLight online={piOnline} /> : <Server size={16} aria-hidden />}
+              <span>{pi?.name ?? 'Add a Raspberry Pi'}</span>
+              {pi && <Wifi size={16} aria-hidden />}
+            </button>
           )}
           <div className="actions">
             {stage && (

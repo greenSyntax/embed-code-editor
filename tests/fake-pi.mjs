@@ -10,12 +10,12 @@ const SFTP = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server'].find((
 const same = (a, b) => a.length === b.length && timingSafeEqual(a, b)
 
 /** Stands in for a Raspberry Pi: a real SSH server on this computer, with a home folder of its own. */
-export async function fakePi(home, { user = 'pi', password = 'berry', port = 0 } = {}) {
+export async function fakePi(home, { user = 'pi', password = 'berry', port = 0, hostKey = utils.generateKeyPairSync('ed25519').private } = {}) {
   await mkdir(home, { recursive: true })
   const model = join(home, 'model')
   await writeFile(model, 'Raspberry Pi Zero W Rev 1.1\0')
   const clients = new Set()
-  const server = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+  const server = new Server({ hostKeys: [hostKey] }, (client) => {
     clients.add(client)
     const programs = new Set()
     client.on('error', () => {})
@@ -63,6 +63,7 @@ export async function fakePi(home, { user = 'pi', password = 'berry', port = 0 }
   const drop = () => { for (const client of clients) client.end() }
   return {
     port: server.address().port,
+    hostKey,
     /** Ends every connection, as when Wi-Fi goes away. */
     drop,
     close: () => { drop(); return new Promise((resolve) => server.close(resolve)) }

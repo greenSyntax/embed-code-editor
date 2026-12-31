@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DeviceState, EmbedApi, LanguageState, MenuCommand, Problem, SerialState, ToolProgress } from '../shared/api'
+import type { PisState } from '../shared/pi'
 
 const api: EmbedApi = {
   platform: process.platform,
@@ -90,6 +91,11 @@ const api: EmbedApi = {
     return () => ipcRenderer.removeListener('terminal:end', handler)
   },
   pis: () => ipcRenderer.invoke('pi:list'),
+  onPis: (listener) => {
+    const handler = (_event: unknown, state: PisState): void => listener(state)
+    ipcRenderer.on('pi:state', handler)
+    return () => ipcRenderer.removeListener('pi:state', handler)
+  },
   addPi: (host, user, password) => ipcRenderer.invoke('pi:add', host, user, password),
   choosePi: (id) => ipcRenderer.invoke('pi:choose', id),
   removePi: (id) => ipcRenderer.invoke('pi:remove', id),

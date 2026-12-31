@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, Wifi, X } from 'lucide-react'
 import type { PisState } from '../../shared/pi'
 
 interface Props {
@@ -12,6 +12,12 @@ interface Props {
   onChange: (state: PisState) => void
   onError: (problem: unknown) => void
   onSuccess: (text: string) => void
+}
+
+/** Green while the app is connected to the Pi. */
+export const PiLight = ({ online }: { online: boolean }): React.JSX.Element => {
+  const text = online ? 'Connected' : 'Not connected'
+  return <i className="light" data-on={online} role="img" aria-label={text} title={text} />
 }
 
 /** The Raspberry Pis that run Python projects, and the form that adds one. */
@@ -55,10 +61,12 @@ export function Pis({ state, python, onNewProject, onConnected, onChange, onErro
           {state.pis.map((pi) => (
             <li key={pi.id}>
               <button className="device" aria-pressed={pi.id === state.chosen} title="Run Python projects on this Pi" onClick={() => void change(() => window.embed.choosePi(pi.id))}>
+                {pi.id === state.chosen && <PiLight online={pi.id === state.online} />}
                 <span>
                   <strong>{pi.name}</strong>
                   <span className="port">{pi.user}@{pi.host}</span>
                 </span>
+                <Wifi size={16} aria-hidden />
                 {pi.id === state.chosen && <Check size={16} aria-hidden />}
               </button>
               <button className="icon" title="Remove" aria-label={`Remove ${pi.name}`} disabled={busy}

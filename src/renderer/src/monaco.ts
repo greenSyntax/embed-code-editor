@@ -6,6 +6,7 @@ import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
 import { fromPiTab } from '../../shared/pi'
 import { followModel } from './language'
+import { fileTypeOf } from './fileTypes'
 import { onPreferences, preferences } from './preferences'
 import { syntax } from './syntax'
 
@@ -104,7 +105,12 @@ for (const theme of ['dark', 'light'] as const) {
       { token: 'number', foreground: color(colors.number) },
       { token: 'constant', foreground: color(colors.constant) },
       { token: 'type', foreground: color(colors.type) },
-      { token: 'comment', foreground: color(colors.comment) }
+      { token: 'comment', foreground: color(colors.comment) },
+      // Names in settings, web and shell files. Monaco's own theme has a color for each of these.
+      ...['key', 'attribute.name', 'variable', 'variable.predefined'].map((token) => ({ token, foreground: color(colors.function) })),
+      ...['tag', 'metatag'].map((token) => ({ token, foreground: color(colors.keyword) })),
+      ...['attribute.value', 'string.escape'].map((token) => ({ token, foreground: color(colors.string) })),
+      ...['number.hex', 'attribute.value.number', 'attribute.value.unit', 'attribute.value.hex'].map((token) => ({ token, foreground: color(colors.number) }))
     ],
     colors: {
       'editor.background': colors.background,
@@ -132,10 +138,10 @@ const SOURCE = /\.(ino|pde|h|hh|hpp|c|cc|cpp|cxx)$/i
 
 export const isSource = (path: string): boolean => SOURCE.test(path)
 export const isPython = (path: string): boolean => /\.py$/i.test(path)
-export const languageOf = (path: string): string => (isSource(path) ? 'arduino' : isPython(path) ? 'python' : 'plaintext')
+export const languageOf = (path: string, text?: string): string => (isSource(path) ? 'arduino' : isPython(path) ? 'python' : fileTypeOf(path, text))
 
 export function createModel(path: string, text: string): editor.ITextModel {
-  const model = editor.createModel(text, languageOf(path))
+  const model = editor.createModel(text, languageOf(path, text))
   // The language server reads only the sketch or project on this computer.
   if (fromPiTab(path) || (!isSource(path) && !isPython(path))) return model
   followModel(model, path)

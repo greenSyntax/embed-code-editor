@@ -79,6 +79,7 @@ flowchart TD
 | `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The draggable edges of the console and the left pane, the bottom bar and the messages |
 | `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
 | `language.ts` | Connects the language server to the editor: suggestions, hints, hover and errors while typing |
+| `fileTypes.ts` | Which language colors other files, such as JSON and shell scripts |
 | `syntax.ts` | Syntax colors |
 | `styles.css` | All other styling. Shared colors are variables at the top |
 
@@ -118,7 +119,7 @@ arduino-cli doesn't report when a port has opened. The app shows "Connected" whe
 
 ### Files on a Raspberry Pi
 
-File Explorer, in the left bar, shows the home folder of the Pi chosen in Devices. `piFiles.ts` reads and changes it over SFTP, on one connection that closes after five minutes without use and opens again when needed. Folders are read when they are opened.
+File Explorer, in the left bar, shows the home folder of the Pi chosen in Devices. `piFiles.ts` reads and changes it over SFTP, on one connection to the chosen Pi that stays open while the window is. That connection also turns the Pi's circle green. If it is lost, the app tries again every 15 seconds, but not after the Pi refused the key or turned out to be another computer. Folders are read when they are opened.
 
 A file opens in a normal tab, named `pi:<id>/<path>` inside the app so it can't be mixed up with one in the sketch. Saving writes straight to the Pi. Builds and Run don't save or use these files, and the language server doesn't read them. Hidden files are left out, and paths can't leave the home folder, except through a link that is already there. A Pi has no Trash, so deleting asks first and only takes files and empty folders.
 
