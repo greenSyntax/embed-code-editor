@@ -8,13 +8,21 @@ import { arduinoTools, MISSING_TOOLS } from './tools'
 let running: ChildProcess | null = null
 let busy = false
 let stopped = false
+/** What else to do when the person presses Stop, for work that isn't a program on this computer. */
+const stoppers = new Set<() => void>()
 
 export const isBuilding = (): boolean => busy
 /** True after the person pressed Stop. */
 export const wasStopped = (): boolean => stopped
 
+/** Calls back on Stop, until the function it gives is called. */
+export function onStop(listener: () => void): () => void {
+  stoppers.add(listener)
+  return () => void stoppers.delete(listener)
+}
+
 export async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  if (busy) throw new Error('A build is already running.')
+  if (busy) throw new Error('Something is already running. Stop it first.')
   busy = true
   stopped = false
   try {
@@ -57,4 +65,5 @@ export function stopBuild(): void {
   if (!busy) return
   stopped = true
   if (running?.pid) stopTree(running.pid)
+  for (const stop of [...stoppers]) stop()
 }

@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Sketch } from '../shared/api'
+import type { Sketch, SketchKind } from '../shared/api'
 
 const CODE_EXTENSIONS = new Set(['.ino', '.pde', '.h', '.hh', '.hpp', '.c', '.cc', '.cpp', '.cxx', '.s'])
-const SKIPPED_FOLDERS = new Set(['node_modules', 'build'])
+const SKIPPED_FOLDERS = new Set(['node_modules', 'build', '__pycache__', 'venv'])
 const MAX_FILES = 500
 const MAX_DEPTH = 6
 const MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -18,6 +18,19 @@ void loop() {
 
 }
 `
+
+const PYTHON_TEMPLATE = `from gpiozero import LED
+from time import sleep
+
+led = LED(17)
+
+while True:
+    led.toggle()
+    print("On" if led.is_lit else "Off")
+    sleep(1)
+`
+/** The file that runs in a Python project, unless there is only another one. */
+const PYTHON_MAIN = 'main.py'
 
 export function isInside(root: string, target: string): boolean {
   const path = relative(root, target)
@@ -64,14 +77,16 @@ export async function loadSketch(selected: string): Promise<Sketch> {
   const root = await realpath(folder)
   const name = basename(root)
   const { files, folders } = await listAll(root)
-  const main = `${name}.ino`
+  const isSketch = files.some((path) => path.endsWith('.ino'))
+  const main = isSketch ? `${name}.ino` : PYTHON_MAIN
+  const code = isSketch ? '.ino' : '.py'
   const rank = (path: string): number =>
-    path === main ? 0 : path.includes('/') ? 3 : path.endsWith('.ino') ? 1 : 2
+    path === main ? 0 : path.includes('/') ? 3 : path.endsWith(code) ? 1 : 2
   files.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-  if (!files.some((path) => path.endsWith('.ino'))) {
-    throw new Error(`"${name}" has no .ino file, so it isn't an Arduino sketch.`)
+  if (!files[0]?.endsWith(code) || (!isSketch && files[0].includes('/'))) {
+    throw new Error(`"${name}" has no .ino or .py file, so there is nothing to run.`)
   }
-  return { name, root, files, folders }
+  return { name, root, kind: isSketch ? 'arduino' : 'python', files, folders }
 }
 
 function assertSketchName(name: string): void {
@@ -106,13 +121,14 @@ export async function renameSketch(root: string, name: string): Promise<Sketch> 
   return loadSketch(folder)
 }
 
-export async function createSketch(folder: string): Promise<Sketch> {
+export async function createSketch(folder: string, kind: SketchKind): Promise<Sketch> {
   const name = basename(folder)
   assertSketchName(name)
   await mkdir(folder).catch((error: NodeJS.ErrnoException) => {
     throw error.code === 'EEXIST' ? new Error(`"${name}" already exists. Choose another name.`) : error
   })
-  await writeFile(join(folder, `${name}.ino`), TEMPLATE, { flag: 'wx' })
+  if (kind === 'python') await writeFile(join(folder, PYTHON_MAIN), PYTHON_TEMPLATE, { flag: 'wx' })
+  else await writeFile(join(folder, `${name}.ino`), TEMPLATE, { flag: 'wx' })
   return loadSketch(folder)
 }
 
@@ -127,9 +143,13 @@ function assertFolderName(name: string): void {
   if (SKIPPED_FOLDERS.has(name.toLowerCase())) throw new Error(`"${name}" is used by build tools. Choose another name.`)
 }
 
-/** True for the sketch's main file, and for its only .ino file. Without those it isn't a sketch. */
-const isNeeded = (root: string, path: string, files: string[]): boolean =>
-  path === `${basename(root)}.ino` || (path.endsWith('.ino') && files.filter((file) => file.endsWith('.ino')).length === 1)
+/** True for the main file, and for the only file that can run. Without those it isn't a sketch or a Python project. */
+function isNeeded(root: string, path: string, files: string[]): boolean {
+  const sketches = files.filter((file) => file.endsWith('.ino'))
+  if (sketches.length) return path === `${basename(root)}.ino` || (sketches.length === 1 && path === sketches[0])
+  const programs = files.filter((file) => file.endsWith('.py') && !file.includes('/'))
+  return path === PYTHON_MAIN || (programs.length === 1 && path === programs[0])
+}
 
 /** Accepts only files from the list, which leaves out links to places outside the sketch. */
 async function listedFile(root: string, path: string): Promise<{ file: string; needed: boolean }> {
@@ -144,7 +164,8 @@ export const canDelete = async (root: string, path: string): Promise<boolean> =>
 export async function renameFile(root: string, path: string, name: string): Promise<Sketch> {
   assertFileName(name)
   const { file, needed } = await listedFile(root, path)
-  if (needed && (path === `${basename(root)}.ino` || !name.endsWith('.ino'))) {
+  if (needed && path === PYTHON_MAIN) throw new Error('The project runs main.py, so it has to keep that name.')
+  if (needed && (path === `${basename(root)}.ino` || extname(name) !== extname(path))) {
     throw new Error('The sketch needs this file. Rename the sketch instead.')
   }
   await renameSafely(file, join(dirname(file), name))
@@ -192,8 +213,11 @@ export async function renameFolder(root: string, path: string, name: string): Pr
 }
 
 /** False for the sketch's own folder, and for one with the sketch's only .ino file. */
-export const canDeleteFolder = async (root: string, path: string): Promise<boolean> =>
-  path !== '' && (await listAll(root)).files.some((file) => file.endsWith('.ino') && !file.startsWith(`${path}/`))
+export async function canDeleteFolder(root: string, path: string): Promise<boolean> {
+  if (path === '') return false
+  const sketches = (await listAll(root)).files.filter((file) => file.endsWith('.ino'))
+  return !sketches.length || sketches.some((file) => !file.startsWith(`${path}/`))
+}
 
 /** Moves a folder and everything in it to the Trash. */
 export async function deleteFolder(root: string, path: string, trash: (file: string) => Promise<void>): Promise<Sketch> {

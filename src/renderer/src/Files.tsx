@@ -8,7 +8,7 @@ const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIn
 export interface NewName { folder: string; kind: NewItem; name: string }
 export interface Renaming { path: string; name: string }
 
-const EXAMPLES: Record<NewItem, string> = { file: 'sensor.cpp', markdown: 'notes.md', folder: 'src' }
+const example = (kind: NewItem, sketch: Sketch): string => (kind === 'folder' ? 'src' : sketch.kind === 'python' ? 'sensor.py' : 'sensor.cpp')
 
 interface Props {
   sketch: Sketch
@@ -92,7 +92,7 @@ export function Files({ sketch, query, matches, active, menu, adding, renaming, 
           <NameBox
             label={adding.kind === 'folder' ? 'New folder name' : 'New file name'}
             value={adding.name}
-            example={EXAMPLES[adding.kind]}
+            example={example(adding.kind, sketch)}
             onChange={(name) => onAdding({ ...adding, name })}
             onDone={onAdd}
             onCancel={() => onAdding(null)}

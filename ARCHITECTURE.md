@@ -17,6 +17,7 @@ flowchart TD
   UI <--> Bridge
   Bridge <--> Main
   Main --> CLI
+  Main <-->|SSH| Pi["Raspberry Pi"]
   Main <--> LS
   LS <--> Clangd
   LS --> CLI
@@ -46,9 +47,12 @@ flowchart TD
 | `devices.ts` | Watches for boards being plugged in and unplugged |
 | `detect.ts` | Asks a connected board what it is |
 | `runner.ts` | Runs one build, upload or detection at a time, and stops it |
+| `pi.ts`, `piPrograms.ts` | Connects to a Raspberry Pi and runs Python projects, and the helper programs that run there |
 | `language.ts` | Runs the language server and exchanges messages with it |
 | `tools.ts` | Where the outside tools and their data are, in development and in a released app |
-| `settings.ts` | The chosen board, changed board options, added package addresses and what was changed in Settings, saved in `settings.json` |
+| `settings.ts` | The chosen board, changed board options, added package addresses, added Raspberry Pis and what was changed in Settings, saved in `settings.json` |
+| `python.ts` | Checks Python with Pyright, and holds its settings |
+| `terminal.ts` | Runs the person's shell for the console's Terminal |
 | `storage.ts` | Measures the space board packages and downloads use, and clears the downloads |
 
 ### Bridge: `src/preload` and `src/shared`
@@ -64,10 +68,12 @@ flowchart TD
 | `Files.tsx` | The sketch's files and folders, and the box for naming them |
 | `Visualization.tsx` | Draws the chosen board and the variables on its pins |
 | `boardPins.ts`, `BoardArt.tsx` | The pins of each board that has a drawing, and the drawing itself |
-| `pinUses.ts` | Finds which variable uses which pin in the code |
+| `pinUses.ts`, `pythonPins.ts` | Find which variable uses which pin, in Arduino code and in Python |
+| `Pis.tsx` | The list of Raspberry Pis in Devices, and the form that adds one |
 | `Settings.tsx`, `preferences.ts` | The Settings pop-up, and the current settings for the rest of the interface |
 | `task.tsx` | Progress and Cancel for installs, shared by Boards and Libraries |
 | `SerialMonitor.tsx`, `serial.ts` | The Serial Monitor, and the log it shows |
+| `Terminal.tsx` | The console's Terminal, drawn by xterm.js |
 | `Resizer.tsx`, `StatusBar.tsx`, `Toasts.tsx` | The draggable edges of the console and the left pane, the bottom bar and the messages |
 | `monaco.ts` | The editor, its theme, Arduino syntax and problem underlines |
 | `language.ts` | Connects the language server to the editor: suggestions, hints, hover and errors while typing |
@@ -108,6 +114,10 @@ The monitor connects by itself when its tab is opened, unless the person pressed
 
 arduino-cli doesn't report when a port has opened. The app shows "Connected" when the first text arrives, or after 1.5 seconds without an error.
 
+### Terminal
+
+The shell starts in the open sketch's folder when the Terminal tab is first opened, and keeps running behind the other tabs. Opening another sketch doesn't move it, because something could be running in it. The button beside Copy ends it and starts a new one in the current folder. Everything started from it stops when the window closes.
+
 ### Boards and libraries
 
 - arduino-cli does the installing. Only one change can run at a time, and not during a build.
@@ -121,6 +131,18 @@ arduino-cli doesn't report when a port has opened. The app shows "Connected" whe
 arduino-cli runs in the background and reports each port as it appears or disappears. If it stops, it is started again after three seconds. Boards that no installed package recognizes get a likely name from their USB vendor ID.
 
 A new Raspberry Pi Pico has no serial port. It appears as a USB drive, which its package reports as a port named `UF2_Board`. The app can upload to it, but the Serial Monitor has to wait until a sketch gives it a serial port.
+
+### Raspberry Pi
+
+A folder with an `.ino` file is an Arduino sketch. One without, but with a `.py` file, is a Python project, and it runs on a Raspberry Pi over SSH instead of a board.
+
+1. **Adding a Pi:** the app connects with the person's password and adds its own key, which it uses from then on. It also remembers the Pi's identity, and refuses to send anything if another computer answers at that address.
+2. **Running:** the project's files go to `~/embed/<project>` on the Pi, and `main.py` starts there. Files deleted from the project are deleted there too. Files that the program made are kept.
+3. **Stopping:** a small helper on the Pi starts the program and watches the connection. When the connection closes, because of Stop, a lost network or the app closing, it interrupts the program as Control+C would, so the program can switch its pins off. It ends the program after three seconds.
+
+The commands sent to the Pi never change. Names, files and keys go in as JSON on their input, so they can't become part of a command. Programs can't read typed input yet.
+
+Pyright gives suggestions and marks mistakes while typing. It also checks all files for Verify, and before Run sends anything. Only code that Python can't read stops a run. A name that isn't defined is a warning, and a library that isn't found isn't mentioned, because libraries are on the Pi and can't be seen from here. Pyright only reads code, and neither runs nor needs Python on this computer. It knows `RPi.GPIO`, and `assets/python/gpiozero.pyi` describes gpiozero to it.
 
 ### Code suggestions
 
@@ -157,7 +179,7 @@ The interface tells the main process whenever there are unsaved changes. Closing
 |---|---|---|
 | Outside tools | `vendor/` | Inside the app |
 | Board packages and libraries | `.arduino/` | The app's data folder |
-| Settings, builds and build cache | The app's data folder | The app's data folder |
+| Settings, builds, build cache and the key for Raspberry Pis | The app's data folder | The app's data folder |
 | Panel layout | Browser storage in the app's data folder | Browser storage in the app's data folder |
 
 `vendor/` and `.arduino/` are created by `npm run setup` and are not in Git. The app doesn't use or change an existing Arduino IDE installation.
@@ -170,14 +192,16 @@ Sketches, libraries and package lists can come from strangers, so the interface 
 
 - It runs sandboxed, without access to Node.js, and can only use `window.embed`.
 - The main process accepts requests only from the app's own page.
+- The Terminal is the exception to limited powers: what is typed there runs as the person. Only the app's own page can type into it, so nothing from a sketch, library or package list may ever be shown as HTML.
 - File access is limited to the open sketch, including through symbolic links.
 - Library names must be in Arduino's list, ports must belong to a connected device, and board and package IDs must have the right form, before they reach a command.
+- Passwords for a Raspberry Pi are used once and never saved. The app's key is readable only by the person's own account, and never reaches the interface.
 - Built versions have a content policy that blocks outside scripts. The app never navigates away from its own page, and only `https` links and the contact address open, outside the app.
 - Downloads made by `npm run setup` are checked against checksums in the script.
 
 ## Tests
 
-The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling, uploading and code suggestions use the real tools. Uploads go to a simulated Arduino Uno (`tests/fake-uno.py`) on a virtual serial port. The Serial Monitor's tool can't open virtual ports, so `tests/fake-monitor.py` stands in for it. Board and library downloads come from a small local server, and a script stands in for USB boards, so no hardware is needed.
+The tests start the real built app and use it as a person would, with [Playwright](https://playwright.dev). Compiling, uploading and code suggestions use the real tools. Uploads go to a simulated Arduino Uno (`tests/fake-uno.py`) on a virtual serial port. The Serial Monitor's tool can't open virtual ports, so `tests/fake-monitor.py` stands in for it. Board and library downloads come from a small local server, and a script stands in for USB boards. `tests/fake-pi.mjs` is an SSH server that stands in for a Raspberry Pi. No hardware is needed.
 
 ## Decisions
 
@@ -186,6 +210,9 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 | Electron | One codebase for macOS, Windows and Linux, and Monaco runs in it directly |
 | arduino-cli | It has the same build and package system as Arduino IDE |
 | Arduino Language Server | Sketches aren't plain C++, and it already handles the difference |
+| Pyright for Python | Fast, needs no Python on the computer, and speaks the same protocol as the Arduino server |
+| `node-pty` and xterm.js for the Terminal | The same parts that VS Code uses, and a real terminal can't be made without a native module |
+| `ssh2` instead of the system's `ssh` | It can take a password once without a terminal, and works the same on Windows |
 | Tools ship with the app, board packages are downloaded | Works right after installing, without including gigabytes of compilers |
 | Plain CSS and React state | The app is small enough not to need a styling or state library |
 
@@ -195,6 +222,6 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 - Breakpoint debugger
 - Installers
 
-Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one.
+Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one. Running on a Raspberry Pi has been tested only with a stand-in.
 
 Arduino Language Server is licensed under AGPL-3.0 and arduino-cli under GPL-3.0. Check what both require before releasing an app that includes them.

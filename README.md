@@ -4,9 +4,9 @@
 
 [![Tests](https://github.com/greenSyntax/embed-code-editor/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/greenSyntax/embed-code-editor/actions/workflows/test.yml)
 
-A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries.
+A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pico boards. It is built with Electron, React and Monaco, and uses [arduino-cli](https://github.com/arduino/arduino-cli) to compile sketches and manage boards and libraries. It can also run Python projects on a Raspberry Pi over Wi-Fi.
 
-> **Early development.** You can write, compile and upload sketches today. Uploading has been tested with an Arduino Uno. ESP32, ESP8266 and Raspberry Pi Pico sketches compile, but uploading to them hasn't been tested on real boards yet.
+> **Early development.** You can write, compile and upload sketches today. Uploading has been tested with an Arduino Uno. ESP32, ESP8266 and Raspberry Pi Pico sketches compile, but uploading to them hasn't been tested on real boards yet. Running Python has been tested with a simulated Raspberry Pi, not a real one.
 
 ![A sketch compiled for Arduino Uno, with its flash and RAM use](docs/verify.png)
 
@@ -21,10 +21,12 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - **Flush:** clear the board without changing your code. Arduino AVR boards lose the program and EEPROM, ESP boards lose everything in flash, and a Pico loses the program but keeps stored files
 - **Upload:** send a sketch to the connected board, with help when it doesn't work
 - **Serial Monitor:** connects by itself after Run. Read and send messages, filter lines by how they start, search, and copy or save the log
+- **Terminal:** your own shell in the sketch's folder, next to Output and Problems (⌃`)
 - **Boards:** install, update and remove board packages, or add a manufacturer's own package address
 - **Board options:** change settings such as flash size, partitions or processor for the chosen board
+- **Raspberry Pi:** write Python for a Pi Zero W, 3, 4, 5 or similar. Suggestions and mistakes appear while you type. Run sends the project over Wi-Fi and shows what it prints, and errors link to the line
 - **Libraries:** search, install, update and remove libraries, or import a ZIP file
-- **Visualization:** a drawing of your board that shows which variable in the sketch uses each pin. Has drawings of the Uno, Nano, NodeMCU, ESP32 (38 pins) and Pico
+- **Visualization:** a drawing of your board that shows which variable in the sketch uses each pin. Has drawings of the Uno, Nano, NodeMCU, ESP32 (38 pins), Pico and the Raspberry Pi's 40 pins
 - **Settings:** dark, light or system theme, font size, tab size, word wrap, automatic saving, code help, compiler warnings, Serial Monitor defaults, and clearing leftover downloads (⌘,)
 - **Devices:** see USB boards as they are plugged in and unplugged
 - **Detect board:** find out which board is connected and choose it, without knowing its name. Run and Flush also stop if an ESP board is connected but an Arduino is chosen
@@ -35,6 +37,15 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - Go to Definition
 - Breakpoint debugger
 - Installers for macOS, then Windows and Linux
+
+## Use a Raspberry Pi
+
+1. Set up the Pi with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose a user name and password, add your Wi-Fi, and turn on SSH.
+2. In the app, choose File, New Python Project.
+3. Open Devices and press Add Raspberry Pi. Enter the Pi's address, usually `raspberrypi.local`, with its user name and password.
+4. Press Run. The app runs `main.py`.
+
+The password is used once and isn't saved. The app adds its own key to the Pi instead, and takes it off when you remove the Pi from the list. The project is copied to the `embed` folder in the Pi's home folder. The original Pi Zero, without a W, has no Wi-Fi.
 
 ## Run it
 

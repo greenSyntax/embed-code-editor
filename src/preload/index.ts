@@ -5,7 +5,7 @@ const api: EmbedApi = {
   platform: process.platform,
   currentSketch: () => ipcRenderer.invoke('sketch:current'),
   openSketch: () => ipcRenderer.invoke('sketch:open'),
-  newSketch: () => ipcRenderer.invoke('sketch:new'),
+  newSketch: (kind) => ipcRenderer.invoke('sketch:new', kind),
   renameSketch: (name) => ipcRenderer.invoke('sketch:rename', name),
   gitBranch: () => ipcRenderer.invoke('sketch:branch'),
   fileMenu: (path) => ipcRenderer.invoke('file:menu', path),
@@ -74,6 +74,35 @@ const api: EmbedApi = {
     const handler = (): void => listener()
     ipcRenderer.on('build:uploading', handler)
     return () => ipcRenderer.removeListener('build:uploading', handler)
+  },
+  openTerminal: (cols, rows) => ipcRenderer.invoke('terminal:open', cols, rows),
+  writeTerminal: (text) => ipcRenderer.send('terminal:write', text),
+  resizeTerminal: (cols, rows) => ipcRenderer.send('terminal:resize', cols, rows),
+  closeTerminal: () => ipcRenderer.invoke('terminal:close'),
+  onTerminalText: (listener) => {
+    const handler = (_event: unknown, text: string): void => listener(text)
+    ipcRenderer.on('terminal:text', handler)
+    return () => ipcRenderer.removeListener('terminal:text', handler)
+  },
+  onTerminalEnd: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('terminal:end', handler)
+    return () => ipcRenderer.removeListener('terminal:end', handler)
+  },
+  pis: () => ipcRenderer.invoke('pi:list'),
+  addPi: (host, user, password) => ipcRenderer.invoke('pi:add', host, user, password),
+  choosePi: (id) => ipcRenderer.invoke('pi:choose', id),
+  removePi: (id) => ipcRenderer.invoke('pi:remove', id),
+  runOnPi: () => ipcRenderer.invoke('pi:run'),
+  onProgramStarted: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('pi:started', handler)
+    return () => ipcRenderer.removeListener('pi:started', handler)
+  },
+  onProgramText: (listener) => {
+    const handler = (_event: unknown, text: string): void => listener(text)
+    ipcRenderer.on('pi:text', handler)
+    return () => ipcRenderer.removeListener('pi:text', handler)
   },
   stopBuild: () => ipcRenderer.send('build:stop'),
   serialState: () => ipcRenderer.invoke('serial:state'),

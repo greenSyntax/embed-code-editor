@@ -8,12 +8,17 @@ const STEP = 24
 
 const saved = (side: Side): number | null => Number(localStorage.getItem(`console-size-${side}`)) || null
 
+/** The last move can be missing on a busy computer, so where the button is let go counts too, unless it was only a click. */
+const moved = (from: { x: number; y: number }, { clientX, clientY }: React.PointerEvent): boolean =>
+  from.x !== clientX || from.y !== clientY
+
 /** The console's draggable edge. Arrow keys also work, and a double-click restores the usual size. */
 export function Resizer({ side }: { side: Side }): React.JSX.Element {
   const handle = useRef<HTMLDivElement>(null)
   // Width and height are remembered separately.
   const [sizes, setSizes] = useState({ right: saved('right'), bottom: saved('bottom') })
   const [dragging, setDragging] = useState(false)
+  const start = useRef({ x: 0, y: 0 })
   const size = sizes[side]
 
   useEffect(() => {
@@ -32,6 +37,11 @@ export function Resizer({ side }: { side: Side }): React.JSX.Element {
     else localStorage.removeItem(`console-size-${side}`)
   }
 
+  const follow = (event: React.PointerEvent): void => {
+    const work = handle.current!.parentElement!.getBoundingClientRect()
+    resize(side === 'right' ? work.right - event.clientX : work.bottom - event.clientY)
+  }
+
   return (
     <div
       ref={handle}
@@ -45,13 +55,11 @@ export function Resizer({ side }: { side: Side }): React.JSX.Element {
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
+        start.current = { x: event.clientX, y: event.clientY }
         setDragging(true)
       }}
-      onPointerMove={(event) => {
-        if (!dragging) return
-        const work = event.currentTarget.parentElement!.getBoundingClientRect()
-        resize(side === 'right' ? work.right - event.clientX : work.bottom - event.clientY)
-      }}
+      onPointerMove={(event) => { if (dragging) follow(event) }}
+      onPointerUp={(event) => { if (dragging && moved(start.current, event)) follow(event) }}
       onLostPointerCapture={() => setDragging(false)}
       onDoubleClick={() => resize(null)}
       onKeyDown={(event) => {
@@ -79,6 +87,7 @@ export function PaneResizer({ kind }: { kind: keyof typeof PANE_MIN }): React.JS
     pins: Number(localStorage.getItem(paneKey('pins'))) || null
   }))
   const [dragging, setDragging] = useState(false)
+  const start = useRef({ x: 0, y: 0 })
   const size = sizes[kind]
 
   // Before the first paint, so the pane doesn't jump when the view changes.
@@ -113,9 +122,11 @@ export function PaneResizer({ kind }: { kind: keyof typeof PANE_MIN }): React.JS
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
+        start.current = { x: event.clientX, y: event.clientY }
         setDragging(true)
       }}
       onPointerMove={(event) => { if (dragging) resize(event.clientX - pane().left) }}
+      onPointerUp={(event) => { if (dragging && moved(start.current, event)) resize(event.clientX - pane().left) }}
       onLostPointerCapture={() => setDragging(false)}
       onDoubleClick={() => resize(null)}
       onKeyDown={(event) => {

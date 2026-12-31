@@ -20,7 +20,7 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS
 
 export interface BoardDrawing {
-  look: 'uno' | 'nano' | 'esp' | 'pico'
+  look: 'uno' | 'nano' | 'esp' | 'pico' | 'pi'
   /** Pins that aren't of the first kind in the list. */
   kinds: { usual: Kind; others: Partial<Record<Kind, number[]>> }
   left: (Pin | null)[]
@@ -91,6 +91,15 @@ const PICO: BoardDrawing = {
 }
 const PICO_W: BoardDrawing = { ...PICO, names: { ...PICO.names, LED_BUILTIN: 64 }, inside: { 64: 'Built-in LED' } }
 
+/** The header that every full-size Pi and Pi Zero has, with the USB sockets at the bottom. */
+export const PI_BOARD: Board = { name: 'Raspberry Pi', fqbn: 'raspberry-pi' }
+const PI: BoardDrawing = {
+  look: 'pi', kinds: { usual: 'good', others: { careful: [0, 1, 14, 15] } },
+  left: row('3V3 GP2:2 GP3:3 GP4:4 GND GP17:17 GP27:27 GP22:22 3V3 GP10:10 GP9:9 GP11:11 GND ID_SD:0 GP5:5 GP6:6 GP13:13 GP19:19 GP26:26 GND'),
+  right: row('5V 5V GND GP14:14 GP15:15 GP18:18 GND GP23:23 GP24:24 GND GP25:25 GP8:8 GP7:7 ID_SC:1 GND GP12:12 GND GP16:16 GP20:20 GP21:21'),
+  names: {}, inside: {}, analog: null, buses: { Serial: {}, Wire: {}, SPI: {} }
+}
+
 const DRAWINGS: Record<string, BoardDrawing> = {
   'arduino:avr:uno': UNO,
   'arduino:avr:nano': NANO,
@@ -98,7 +107,8 @@ const DRAWINGS: Record<string, BoardDrawing> = {
   'esp8266:esp8266:nodemcuv2': NODEMCU,
   'esp32:esp32:esp32': ESP32,
   'rp2040:rp2040:rpipico': PICO,
-  'rp2040:rp2040:rpipicow': PICO_W
+  'rp2040:rp2040:rpipicow': PICO_W,
+  [PI_BOARD.fqbn]: PI
 }
 export function kindOf({ kinds }: BoardDrawing, { label, number }: Pin): Kind {
   if (number === null) return label === 'GND' ? 'ground' : 'power'

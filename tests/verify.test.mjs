@@ -91,6 +91,11 @@ test('saves, then lists errors that open the right file and line', async () => {
   const run = await page.getByRole('button', { name: 'Run', exact: true }).boundingBox()
   assert.ok(run.x + run.width <= 860, 'the toolbar fits')
   assert.ok(Math.abs((await box('.move')).y - (await box('.output-tabs button')).y) < 4)
+  // Also with the Terminal's extra button and the number of problems.
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'New terminal' }).waitFor()
+  assert.ok(Math.abs((await box('.move')).y - (await box('.output-tabs button')).y) < 4)
+  await page.getByRole('button', { name: /^Problems/ }).click()
   if (process.env.SCREENSHOT_RIGHT) await page.screenshot({ path: process.env.SCREENSHOT_RIGHT })
   await page.reload()
   await page.getByRole('button', { name: 'Move console to the bottom' }).click()

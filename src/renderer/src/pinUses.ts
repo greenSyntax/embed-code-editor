@@ -40,7 +40,7 @@ const codeOnly = (text: string): string =>
   text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (part) => part.replace(/[^\n]/g, ' '))
 
 /** Splits at commas that aren't inside brackets. */
-function split(text: string): string[] {
+export function split(text: string): string[] {
   const parts = ['']
   let depth = 0
   for (const char of text) {
@@ -53,7 +53,7 @@ function split(text: string): string[] {
 }
 
 /** What is inside the bracket that opens at a position. */
-function inside(code: string, start: number): string {
+export function inside(code: string, start: number): string {
   let depth = 0
   for (let end = start; end < code.length; end++) {
     if (code[end] === '(') depth++

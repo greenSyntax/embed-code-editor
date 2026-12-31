@@ -172,9 +172,17 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .output-tabs button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); }
 .output-tabs button[aria-pressed='true'] { background: var(--control); color: var(--text); }
 .count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: light-dark(#f7cfcf, #7a2626); color: var(--text); font-size: 11px; text-align: center; }
-.output-tabs :is(.copy, .move) { width: 28px; padding: 0; }
+.output-tabs :is(.renew, .copy, .move) { width: 28px; padding: 0; }
 .status { margin-left: auto; padding-right: 6px; color: var(--muted); }
-.work[data-console='right'] .copy { margin-left: auto; }
+.work[data-console='right'] :is(.renew, .status + .copy) { margin-left: auto; }
+.work[data-console='right'] .output { container: console / inline-size; }
+/* Keeps the tabs and buttons on one row at the smallest width. */
+@container console (width < 420px) {
+  .output-tabs { gap: 2px; padding-left: 4px; }
+  .count { min-width: 14px; padding: 0 3px; }
+  .output-tabs button:not(.icon) { gap: 4px; padding: 0 4px; font-size: 12px; }
+  .output-tabs :is(.renew, .copy, .move) { width: 22px; }
+}
 .work[data-console='right'] .move { margin-right: -8px; }
 .work[data-console='right'] .status { order: 1; width: 100%; margin: 0; padding: 4px 10px 0; }
 .work[data-console='right'] .status:empty { display: none; }
@@ -190,6 +198,9 @@ main { grid-area: main; border-left: 1px solid var(--divider); display: flex; fl
 .problem small { display: block; color: var(--muted); font-size: 12px; }
 .place { flex: none; margin-left: auto; color: var(--muted); }
 
+.shell { flex: 1; min-height: 0; padding: 4px 4px 8px 16px; }
+.shell > div { height: 100%; overflow: hidden; }
+.shell .xterm { font-variant-ligatures: none; }
 .serial { container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .serial-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 16px 6px; }
 .select { position: relative; display: flex; flex: none; align-items: center; }
@@ -224,7 +235,8 @@ form.serial-bar { padding: 6px 16px 8px; }
 .action.primary { background: var(--accent); color: #ffffff; }
 .action.main { justify-content: center; min-width: 84px; }
 .action.step { display: inline-flex; align-items: center; gap: 8px; }
-.spin { animation: spin 1s linear infinite; }
+.loading { display: flex; align-items: center; gap: 8px; }
+.spin { flex: none; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
 
@@ -241,6 +253,17 @@ form.serial-bar { padding: 6px 16px 8px; }
 .device strong { display: block; font-weight: 600; }
 .device .port { display: block; font: 12px/1.6 'Fira Code', monospace; font-variant-ligatures: none; }
 .device small { display: block; color: var(--soft); font-size: 12px; }
+.pis { padding: 4px 0 14px; }
+.pis h2 { padding: 8px 16px 4px; color: var(--soft); font-size: 12px; font-weight: 600; }
+.pis li { display: flex; align-items: center; gap: 2px; }
+.pis .device { flex: 1; min-width: 0; }
+.pis .add { margin: 4px 16px; }
+.pis form { display: grid; gap: 8px; padding: 4px 16px; }
+.pis form label { display: grid; gap: 4px; }
+.pis form input { width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--well); user-select: text; }
+.pis form small { color: var(--soft); font-size: 12px; }
+.pis form div { display: flex; gap: 8px; }
+.pis button:disabled { opacity: 0.5; }
 .visualization { padding-bottom: 16px; }
 .visualization h2 { padding: 14px 16px 4px; color: var(--soft); font-size: 12px; font-weight: 600; }
 .visualization figure { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 8px 12px; }

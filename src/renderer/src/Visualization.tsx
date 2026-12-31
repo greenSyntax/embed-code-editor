@@ -3,8 +3,9 @@ import { TriangleAlert } from 'lucide-react'
 import type { Board } from '../../shared/api'
 import { BoardArt, MARGIN } from './BoardArt'
 import { drawingOf, kindOf, KINDS, type BoardDrawing, type Kind } from './boardPins'
-import { isSource, type editor } from './monaco'
+import { isPython, isSource, type editor } from './monaco'
 import { pinUses, type PinUse, type Source } from './pinUses'
+import { pythonPinUses } from './pythonPins'
 
 const TYPING_PAUSE = 300
 
@@ -13,6 +14,7 @@ const nameOf = (use: PinUse): string => use.names.join(', ') || use.roles.join('
 
 interface Props {
   board: Board | null
+  python: boolean
   files: string[]
   code: editor.IStandaloneCodeEditor | null
   /** The text of a file, with unsaved changes if it is open. */
@@ -50,7 +52,7 @@ function Side({ drawing, side, uses, onOpen }: {
 }
 
 /** Draws the chosen board, and shows which variable in the sketch uses each pin. */
-export function Visualization({ board, files, code, read, onOpen }: Props): React.JSX.Element {
+export function Visualization({ board, python, files, code, read, onOpen }: Props): React.JSX.Element {
   const [sources, setSources] = useState<Source[]>([])
   const drawing = drawingOf(board)
 
@@ -59,7 +61,7 @@ export function Visualization({ board, files, code, read, onOpen }: Props): Reac
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = async (): Promise<void> => {
       // A file that can't be read is left out, so the others still show.
-      const all = await Promise.all(files.filter(isSource).map((path) => read(path).then((text) => ({ path, text }), () => null)))
+      const all = await Promise.all(files.filter(python ? isPython : isSource).map((path) => read(path).then((text) => ({ path, text }), () => null)))
       if (live) setSources(all.filter((source) => source !== null))
     }
     const later = (): void => {
@@ -73,9 +75,9 @@ export function Visualization({ board, files, code, read, onOpen }: Props): Reac
       clearTimeout(timer)
       listener?.dispose()
     }
-  }, [code, files, read])
+  }, [code, files, python, read])
 
-  const uses = useMemo(() => pinUses(sources, drawing ?? undefined), [drawing, sources])
+  const uses = useMemo(() => (python ? pythonPinUses(sources) : pinUses(sources, drawing ?? undefined)), [drawing, python, sources])
   const byNumber = useMemo(() => new Map(uses.map((use) => [use.number, use])), [uses])
   const pins = [...(drawing?.left ?? []), ...(drawing?.right ?? [])].filter((pin) => pin !== null)
   const labels = new Map(pins.map((pin) => [pin.number, pin.label]))
@@ -99,7 +101,7 @@ export function Visualization({ board, files, code, read, onOpen }: Props): Reac
         </>
       ) : <p className="empty">There is no drawing of this board yet. These are the pins your sketch uses.</p>}
       <h2>Used in your sketch</h2>
-      {!uses.length && <p className="empty">No pins found. Give one a name, such as const int ledPin = 4;</p>}
+      {!uses.length && <p className="empty">No pins found. Give one a name, such as {python ? 'led = LED(17)' : 'const int ledPin = 4;'}</p>}
       <ul className="pin-list" aria-label="Pins used in your sketch">
         {uses.map((use) => {
           const warning = warningFor(kinds.get(use.number), use)
@@ -114,7 +116,7 @@ export function Visualization({ board, files, code, read, onOpen }: Props): Reac
           )
         })}
       </ul>
-      <p className="empty"><small>This comes from your code, not from the wires. {drawing ? 'Copies of a board can have their pins in another order, so check the names printed on yours.' : ''}</small></p>
+      <p className="empty"><small>This comes from your code, not from the wires. {python ? 'GP17 on the board is 17 in code.' : drawing ? 'Copies of a board can have their pins in another order, so check the names printed on yours.' : ''}</small></p>
     </div>
   )
 }

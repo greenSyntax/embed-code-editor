@@ -2,9 +2,18 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { Board } from '../shared/api'
+import type { Pi } from '../shared/pi'
 import { DEFAULT_PREFERENCES, validPreferences, type Preferences } from '../shared/preferences'
 
+/** A Raspberry Pi the person added, and how to recognize it again. */
+export interface SavedPi extends Pi {
+  fingerprint: string
+}
+
 interface Settings {
+  pis?: SavedPi[]
+  /** The ID of the chosen one. */
+  pi?: string
   board?: Board | null
   /** Options changed from the package's defaults, by board. */
   boardOptions?: Record<string, Record<string, string>>

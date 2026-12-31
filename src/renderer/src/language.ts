@@ -33,7 +33,6 @@ interface ServerHover {
   range?: ServerRange
 }
 
-const LANGUAGE = 'arduino'
 const PLAIN_WORD = 1
 const SNIPPET = 2
 const { CompletionItemKind: Kind } = languages
@@ -153,8 +152,7 @@ async function ask<T>(
   return (await window.embed.askLanguage(question, path, position.lineNumber - 1, position.column - 1, trigger)) as T | null
 }
 
-languages.registerCompletionItemProvider(LANGUAGE, {
-  triggerCharacters: ['.', '>', ':', '<', '"', '/'],
+const completions: Omit<languages.CompletionItemProvider, 'triggerCharacters'> = {
   async provideCompletionItems(model, position, context) {
     const answer = await ask<{ isIncomplete?: boolean; items?: ServerSuggestion[] }>(
       'completion', model, position, context.triggerCharacter
@@ -188,9 +186,11 @@ languages.registerCompletionItemProvider(LANGUAGE, {
       })
     }
   }
-})
+}
+languages.registerCompletionItemProvider('arduino', { ...completions, triggerCharacters: ['.', '>', ':', '<', '"', '/'] })
+languages.registerCompletionItemProvider('python', { ...completions, triggerCharacters: ['.', '[', '"', "'"] })
 
-languages.registerSignatureHelpProvider(LANGUAGE, {
+languages.registerSignatureHelpProvider(['arduino', 'python'], {
   signatureHelpTriggerCharacters: ['(', ','],
   async provideSignatureHelp(model, position) {
     const answer = await ask<ServerSignatures>('signature', model, position)
@@ -213,7 +213,7 @@ languages.registerSignatureHelpProvider(LANGUAGE, {
   }
 })
 
-languages.registerHoverProvider(LANGUAGE, {
+languages.registerHoverProvider(['arduino', 'python'], {
   async provideHover(model, position) {
     const answer = await ask<ServerHover>('hover', model, position)
     const text = toMarkdown(answer?.contents)

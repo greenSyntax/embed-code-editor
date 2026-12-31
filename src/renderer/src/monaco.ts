@@ -1,6 +1,7 @@
 import { editor, languages, MarkerSeverity, Range } from 'monaco-editor/editor.js'
 import 'monaco-editor/features/register.all.js'
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js'
+import { conf as pythonConf, language as python } from 'monaco-editor/languages/definitions/python/python.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import type { Problem } from '../../shared/api'
 import { followModel } from './language'
@@ -56,6 +57,29 @@ languages.setMonarchTokensProvider('arduino', {
   }
 })
 
+/** Only the real keywords. Monaco's list also has functions, such as print. */
+const PYTHON_KEYWORDS = [
+  'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except',
+  'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass',
+  'raise', 'return', 'try', 'while', 'with', 'yield'
+]
+languages.register({ id: 'python', extensions: ['.py'] })
+languages.setLanguageConfiguration('python', pythonConf)
+languages.setMonarchTokensProvider('python', {
+  ...python,
+  pythonKeywords: PYTHON_KEYWORDS,
+  pythonConstants: ['True', 'False', 'None'],
+  tokenizer: {
+    ...python.tokenizer,
+    root: [
+      [/[a-zA-Z_]\w*(?=\s*\()/, { cases: { '@pythonKeywords': 'keyword', '@default': 'function' } }],
+      // Not the letter before a text, as in f"…".
+      [/[a-zA-Z_]\w*(?!["'\w])/, { cases: { '@pythonConstants': 'constant', '@pythonKeywords': 'keyword', '@default': 'identifier' } }],
+      ...python.tokenizer.root
+    ]
+  }
+})
+
 const color = (hex: string): string => hex.slice(1)
 
 /** The editor's own parts that aren't code. */
@@ -106,10 +130,12 @@ lightMode.addEventListener('change', () => editor.setTheme(themeName()))
 const SOURCE = /\.(ino|pde|h|hh|hpp|c|cc|cpp|cxx)$/i
 
 export const isSource = (path: string): boolean => SOURCE.test(path)
+export const isPython = (path: string): boolean => /\.py$/i.test(path)
+export const languageOf = (path: string): string => (isSource(path) ? 'arduino' : isPython(path) ? 'python' : 'plaintext')
 
 export function createModel(path: string, text: string): editor.ITextModel {
-  if (!isSource(path)) return editor.createModel(text, 'plaintext')
-  const model = editor.createModel(text, 'arduino')
+  const model = editor.createModel(text, languageOf(path))
+  if (!isSource(path) && !isPython(path)) return model
   followModel(model, path)
   return model
 }

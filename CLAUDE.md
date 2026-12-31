@@ -1,6 +1,6 @@
 # Embed Code Editor
 
-Desktop editor for Arduino, ESP32, ESP8266 and Raspberry Pi Pico. Electron, React, TypeScript and Monaco, with `arduino-cli` for builds. macOS first, then Windows, then Linux.
+Desktop editor for Arduino, ESP32, ESP8266 and Raspberry Pi Pico, and for Python on a Raspberry Pi. Electron, React, TypeScript and Monaco, with `arduino-cli` for builds. macOS first, then Windows, then Linux.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing how parts work together. Update it when you do.
 
@@ -44,6 +44,15 @@ npm test            # Build, then run all tests
 - After changing boards, libraries or the list of sketch files, call `restartLanguage()`.
 - Every program the app starts must stop when the window closes and when the app exits. See `closed` and `process.on('exit')` in `index.ts`.
 
+**Raspberry Pi**
+- `sketch.kind` is `python` for these projects. They have no board or build. Pyright gives suggestions and checks, through `python.ts`.
+- Commands in `piPrograms.ts` are fixed text. Send everything that changes as JSON on their input, and never use a single quote in them.
+- Never save, log or send back a password. Never send anything to a Pi whose fingerprint has changed.
+- A program on the Pi must stop when the connection closes. Test changes with `fake-pi.mjs`.
+- A Pico is a board, not one of these.
+- `assets/python/gpiozero.pyi` describes gpiozero for suggestions. Check changes against the real library.
+- Pyright ignores full paths in its settings file. Give it paths relative to that file.
+
 **Interface**
 - Icons: `lucide-react` only.
 - Fonts: Fira Code for code, Open Sans for everything else, both from `assets/`.
@@ -85,6 +94,8 @@ npm test            # Build, then run all tests
 - **Memory use:** the ESP8266 package prints its sizes as text instead of reporting them. See `memory()` in `build.ts`.
 - **Unknown processors:** clangd reads nothing if a board's flags name a processor it doesn't know. `language.ts` removes `-mtune` for this, through a `.clangd` file in its run folder.
 - **New Picos:** they have no serial port. Their device has `drive: true`.
+- **Terminal:** node-pty's `spawn-helper` arrives without permission to run. `terminal.ts` sets it. xterm.js uses the class name `terminal`, so ours is `shell`.
+- **Focus in terminal tests:** click `.shell` before typing if a button was clicked last.
 
 ## Not built yet
 

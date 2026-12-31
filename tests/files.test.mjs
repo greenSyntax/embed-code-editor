@@ -128,17 +128,17 @@ const add = async (button, choice, name) => {
 }
 const tab = (name) => page.locator('.tab[data-active=true]', { hasText: name }).waitFor()
 
-test('adds files of any type, Markdown files and folders', async () => {
+test('adds files of any type, and folders', async () => {
   await add('New file or folder', 'New File', 'settings.yaml')
   await tab('settings.yaml')
-  assert.deepEqual(await app.evaluate(() => globalThis.shown.map((item) => item.label)), ['New File', 'New Markdown File', 'New Folder'])
-  await add('New file or folder', 'New Markdown File', 'wiring')
+  assert.deepEqual(await app.evaluate(() => globalThis.shown.map((item) => item.label)), ['New File', 'New Folder'])
+  await add('New file or folder', 'New File', 'wiring.md')
   await tab('wiring.md')
   await add('New file or folder', 'New Folder', 'docs')
   await file('docs').waitFor()
   await add('Add to docs', 'New Folder', 'parts')
   await file('docs/parts').waitFor()
-  await add('Add to docs/parts', 'New Markdown File', 'list.md')
+  await add('Add to docs/parts', 'New File', 'list.md')
   await tab('docs/parts/list.md')
   await page.keyboard.type('# Parts')
   if (process.env.SCREENSHOT_NEW) {

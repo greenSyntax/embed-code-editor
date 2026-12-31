@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bug, Cable, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, Search, Settings as Gear, Square, TriangleAlert, X
+  Bug, Cable, ChevronDown, CircleAlert, CircuitBoard, Copy, Cpu, Eraser, File, FileCode, FolderOpen, LibraryBig, LoaderCircle, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Play, Plug, Plus, RotateCcw, Search, Server, Settings as Gear, Square, TriangleAlert, X
 } from 'lucide-react'
 import type {
   DetectedBoard,
   BoardsState, BuildResult, Device, DeviceState, LibrariesState, MemoryUse, MenuCommand, Problem, Sketch
 } from '../../shared/api'
+import type { PisState } from '../../shared/pi'
 import appIcon from '../../../build/icon.png'
 import { Boards } from './Boards'
 import { Devices, deviceName, shortPort, uploadTarget } from './Devices'
@@ -15,13 +16,16 @@ import { fileName, Files, type NewName, type Renaming } from './Files'
 import { Libraries } from './Libraries'
 import { PaneResizer, Resizer } from './Resizer'
 import { languageStatus, onLiveProblems, renameModel } from './language'
+import { Pis } from './Pis'
+import { PI_BOARD } from './boardPins'
 import { preferences, usePreferences } from './preferences'
 import { SerialMonitor } from './SerialMonitor'
 import { Settings } from './Settings'
 import { StatusBar } from './StatusBar'
+import { Terminal } from './Terminal'
 import { Visualization } from './Visualization'
 import { Toasts, type Toast } from './Toasts'
-import { addIncludes, createEditor, createModel, isSource, markProblems, type editor } from './monaco'
+import { addIncludes, createEditor, createModel, isPython, isSource, languageOf, markProblems, type editor } from './monaco'
 
 interface Tab {
   path: string
@@ -44,14 +48,15 @@ const PANELS: { id: Panel; label: string; icon: LucideIcon; empty: string }[] = 
 /** Panels that use the search box for themselves. Elsewhere it searches the sketch's files. */
 const SEARCHES: Partial<Record<Panel, string>> = { boards: 'Search boards', libraries: 'Search libraries' }
 
-const OUTPUT_TABS = ['Output', 'Problems', 'Serial Monitor'] as const
+const OUTPUT_TABS = ['Output', 'Problems', 'Serial Monitor', 'Terminal'] as const
 
 const memoryText = (label: string, { used, max }: MemoryUse): string =>
   `${label} ${used.toLocaleString()} of ${max.toLocaleString()} bytes (${Math.round((used / max) * 100)}%)`
 
-const STAGES = { verifying: 'Verifying…', uploading: 'Uploading…', flushing: 'Flushing…' }
+const STAGES = { verifying: 'Verifying…', uploading: 'Uploading…', flushing: 'Flushing…', sending: 'Sending…', running: 'Running…' }
 
-function statusText({ status, upload, flushed, wrongBoard }: BuildResult): string {
+function statusText({ status, upload, flushed, wrongBoard, program }: BuildResult): string {
+  if (program) return { ok: 'Finished', failed: 'Program failed', stopped: 'Stopped' }[status]
   if (wrongBoard) return 'Wrong board'
   if (flushed) return { ok: 'Flushed', failed: 'Flush failed', stopped: 'Stopped' }[upload?.status ?? status]
   if (upload) return { ok: 'Uploaded', failed: 'Upload failed', stopped: 'Stopped' }[upload.status]
@@ -74,6 +79,11 @@ export function App(): React.JSX.Element {
   const [unsaved, setUnsaved] = useState<string[]>([])
   const [panel, setPanel] = useState<Panel>('sketch')
   const [output, setOutput] = useState<(typeof OUTPUT_TABS)[number]>('Output')
+  // Starts with the first look at it, then keeps running behind the other tabs.
+  const [terminalUsed, setTerminalUsed] = useState(false)
+  if (output === 'Terminal' && !terminalUsed) setTerminalUsed(true)
+  const terminalText = useRef<(() => string) | null>(null)
+  const restartTerminal = useRef<(() => void) | null>(null)
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState<NewName | null>(null)
   /** The file being renamed, and the name typed so far. */
@@ -111,6 +121,10 @@ export function App(): React.JSX.Element {
   }, [])
   const [stage, setStage] = useState<keyof typeof STAGES | null>(null)
   const [result, setResult] = useState<BuildResult | null>(null)
+  const [pis, setPis] = useState<PisState>({ pis: [], chosen: null })
+  const pi = pis.pis.find((item) => item.id === pis.chosen) ?? null
+  /** What the program on the Pi has printed so far. */
+  const [programText, setProgramText] = useState('')
 
   const host = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -165,7 +179,7 @@ export function App(): React.JSX.Element {
     return liveErrors ? [...built, ...live.filter((problem) => !files.has(problem.path))] : built
   }, [live, liveErrors, result])
   const forgetBuilt = useCallback((path: string) => {
-    if (languageStatus().status !== 'ready' || !preferences().liveErrors) return
+    if (!isPython(path) && (languageStatus().status !== 'ready' || !preferences().liveErrors)) return
     setResult((last) => last?.problems.some((problem) => problem.path === path)
       ? { ...last, problems: last.problems.filter((problem) => problem.path !== path) }
       : last)
@@ -351,10 +365,13 @@ export function App(): React.JSX.Element {
     }
   }, [choosePort, setError, useBoard])
 
-  /** Compiles the sketch. With a device, also sends it there. Flushing sends an empty sketch instead. */
+  const python = sketch?.kind === 'python'
+  const pythonOpen = useRef(python)
+  pythonOpen.current = python
+  /** Compiles the sketch, or checks a Python project. With a device, also sends it there. Flushing sends an empty sketch instead. */
   const build = useCallback(async (device: Device | null, flush = false) => {
     if (buildActive.current || busy.current || !tabs.current.size) return
-    if (boards && !boards.board) {
+    if (!pythonOpen.current && boards && !boards.board) {
       openPanel('boards')
       setError('Choose a board first.')
       return
@@ -399,14 +416,62 @@ export function App(): React.JSX.Element {
       setStage(null)
     }
   }, [boards, choosePort, openPanel, run, save, showResult, showSuccess, useBoard])
-  const verify = useCallback(() => build(null), [build])
+  /** Sends the Python project to the Pi and shows what it prints until it ends. */
+  const runProgram = useCallback(async () => {
+    if (buildActive.current || busy.current || !tabs.current.size) return
+    if (!pi) {
+      openPanel('devices')
+      setError('Add your Raspberry Pi first.')
+      return
+    }
+    let saved = false
+    await run(async () => {
+      for (const path of [...tabs.current.keys()]) await save(path)
+      saved = true
+    })
+    if (!saved) return
+    const id = ++buildId.current
+    buildActive.current = true
+    setStage('sending')
+    setToasts([])
+    setProgramText('')
+    showResult(null)
+    setOutput('Output')
+    try {
+      const next = await window.embed.runOnPi()
+      if (id !== buildId.current) return
+      showResult(next)
+      const [problem] = next.problems
+      // Found before sending: the code has mistakes.
+      if (!next.program && next.status === 'failed') setOutput('Problems')
+      else if (next.status === 'failed') setError(problem ? `${problem.message}${problem.hint ? `. ${problem.hint}` : ''}` : 'The program failed. See Output for details.')
+    } catch (problem) {
+      if (id === buildId.current) setError(messageOf(problem))
+    } finally {
+      buildActive.current = false
+      setStage(null)
+    }
+  }, [openPanel, pi, run, save, showResult])
+  const verify = useCallback(async () => build(null), [build])
   const askForDevice = useCallback(() => {
     openPanel('devices')
     setError(ports.devices.some((device) => device.usb && device.connected)
       ? 'Choose the device to use.'
       : 'Connect your board with a USB cable first.')
   }, [openPanel, ports])
-  const upload = useCallback(async () => (target ? build(target) : askForDevice()), [askForDevice, build, target])
+  const upload = useCallback(async () => (python ? runProgram() : target ? build(target) : askForDevice()), [askForDevice, build, python, runProgram, target])
+
+  useEffect(() => window.embed.onProgramStarted(() => setStage((now) => (now === 'sending' ? 'running' : now))), [])
+  // As much as the main process keeps.
+  useEffect(() => window.embed.onProgramText((text) => setProgramText((all) => (all + text).slice(-200_000))), [])
+  useEffect(() => { void window.embed.pis().then(setPis, (problem) => setError(messageOf(problem))) }, [])
+  // Follows new text, unless the person scrolled up to read.
+  const outputBody = useRef<HTMLDivElement>(null)
+  const atEnd = useRef(true)
+  useEffect(() => {
+    if (stage === 'sending') atEnd.current = true
+    if (outputBody.current && atEnd.current) outputBody.current.scrollTop = outputBody.current.scrollHeight
+  }, [programText, result, stage])
 
   useEffect(() => window.embed.onUploading(() => setStage((now) => (now === 'flushing' ? now : 'uploading'))), [])
 
@@ -416,11 +481,12 @@ export function App(): React.JSX.Element {
   /** Copies everything in the open console tab, not only the part in view. */
   const copyConsole = (): void => {
     const text = {
-      Output: () => [memoryLine, buildText].filter(Boolean).join('\n'),
+      Output: () => [memoryLine, stage ? programText : buildText].filter(Boolean).join('\n'),
       Problems: () => problems
         .map(({ path, file, line, severity, message, hint }) => `${path ?? file}:${line}: ${severity}: ${message}${hint ? `\n  ${hint}` : ''}`)
         .join('\n'),
-      'Serial Monitor': () => serialText.current?.() ?? ''
+      'Serial Monitor': () => serialText.current?.() ?? '',
+      Terminal: () => terminalText.current?.() ?? ''
     }[output]()
     if (!text) return setError('There is nothing to copy yet.')
     setError(null)
@@ -466,7 +532,8 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     const actions: Record<MenuCommand, () => void> = {
-      'new-sketch': () => void switchSketch(window.embed.newSketch),
+      'new-sketch': () => void switchSketch(() => window.embed.newSketch('arduino')),
+      'new-python': () => void switchSketch(() => window.embed.newSketch('python')),
       'open-sketch': () => void switchSketch(window.embed.openSketch),
       save: () => {
         const path = current.current
@@ -485,6 +552,7 @@ export function App(): React.JSX.Element {
       // Uploading always verifies first, so both start the same way.
       run: () => void upload(),
       serial: () => setOutput('Serial Monitor'),
+      terminal: () => setOutput('Terminal'),
       'request-close': () =>
         void run(async () => {
           if (await settle([...tabs.current.keys()])) window.embed.closeWindow()
@@ -514,9 +582,8 @@ export function App(): React.JSX.Element {
   const addItem = (): void => {
     if (!adding) return
     const { folder, kind } = adding
-    let name = adding.name.trim()
+    const name = adding.name.trim()
     if (!name) return setAdding(null)
-    if (kind === 'markdown' && !/\.(md|markdown)$/i.test(name)) name += '.md'
     void run(async () => {
       setSketch(await window.embed[kind === 'folder' ? 'createFolder' : 'createFile'](folder, name))
       setAdding(null)
@@ -570,7 +637,7 @@ export function App(): React.JSX.Element {
     void run(async () => {
       const after = path.slice(0, -fileName(path).length) + name
       // Code and plain text are edited differently, so that change opens the file again.
-      const reopen = tabs.current.has(path) && isSource(path) !== isSource(after)
+      const reopen = tabs.current.has(path) && languageOf(path) !== languageOf(after)
       if (reopen) await save(path)
       const next = await window.embed.renameFile(path, name)
       if (reopen) {
@@ -725,10 +792,12 @@ export function App(): React.JSX.Element {
             onInclude={active && isSource(active) ? (headers) => addIncludes(tabs.current.get(active)!.model, headers) : null}
           />
         </div>
-        {panel === 'pins' && sketch && !boards && <p className="empty">Loading boards…</p>}
-        {panel === 'pins' && sketch && boards && <Visualization board={boards.board} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
+        {panel === 'pins' && sketch && !python && !boards && <p className="empty loading">Loading boards <LoaderCircle className="spin" size={14} aria-hidden /></p>}
+        {panel === 'pins' && sketch && (python || boards) && <Visualization python={python} board={python ? { ...PI_BOARD, name: pi?.name ?? PI_BOARD.name } : boards!.board} files={sketch.files} code={codeEditor} read={readSource} onOpen={goTo} />}
         {panel === 'pins' && !sketch && <p className="empty">Open or create a sketch to see which pins it uses.</p>}
+        {panel === 'devices' && python && <Pis state={pis} onChange={setPis} onError={showError} onSuccess={showSuccess} />}
         {panel === 'devices' && <Devices state={ports} selected={target?.address ?? null} onChoose={choosePort} detecting={detecting} onDetect={(device) => void detect(device)} />}
+        {panel === 'devices' && !python && <Pis state={pis} onChange={setPis} onError={showError} onSuccess={showSuccess} />}
         {panel === 'sketch' && !sketch && <p className="empty">Open or create a sketch to see its files.</p>}
         {panel === 'sketch' && sketch && (
           <>
@@ -764,20 +833,29 @@ export function App(): React.JSX.Element {
               <PanelLeftClose size={18} />
             </button>
           )}
+          {python ? (
+            <button className="pill" title={pi ? `Programs run on ${pi.user}@${pi.host}` : 'Add a Raspberry Pi'} onClick={() => openPanel('devices')}>
+              <Server size={16} aria-hidden /> <span>{pi?.name ?? 'Add a Raspberry Pi'}</span>
+            </button>
+          ) : (
+            <>
           <button className="pill" title="Choose a board" onClick={() => { openPanel('boards'); setQuery('') }}>
-            <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards…'}</span>
+            <Cpu size={16} aria-hidden /> <span>{boards ? (boards.board?.name ?? 'Choose a board') : 'Loading boards'}</span>
+            {!boards && <LoaderCircle className="spin" size={14} aria-hidden />}
           </button>
           <button className="pill" title={target ? `Uploads go to ${target.name}${target.drive ? '' : ` on ${target.address}`}` : 'Show devices'} onClick={() => openPanel('devices')}>
             <i className="light" data-on={connected > 0 || target !== null} aria-hidden />
             <span>{target ? (target.drive ? 'Pico' : shortPort(target.address)) : connected === 0 ? 'No device connected' : connected === 1 ? '1 device connected' : `${connected} devices connected`}</span>
           </button>
+            </>
+          )}
           <div className="actions">
             {stage && (
               <span className="action step">
                 <LoaderCircle className="spin" size={16} aria-hidden /> {STAGES[stage]}
               </span>
             )}
-            {sketch && !stage && (
+            {sketch && !python && !stage && (
               <button className="action" title="Clear the program and saved data from the board. Your code stays." onClick={() => void (target ? build(target, true) : askForDevice())}>
                 <Eraser size={15} aria-hidden /> Flush
               </button>
@@ -786,7 +864,7 @@ export function App(): React.JSX.Element {
               // One button that changes, so it keeps the keyboard focus.
               <button
                 className={stage ? 'action main' : 'action main primary'}
-                title={stage ? 'Stop' : 'Verify, then upload to the board'}
+                title={stage ? 'Stop' : python ? 'Run on the Raspberry Pi' : 'Verify, then upload to the board'}
                 onClick={(event) => {
                   if (!stage) void upload()
                   // The second click of a double-click on Run must not stop it.
@@ -818,11 +896,12 @@ export function App(): React.JSX.Element {
           {!active && (
             <div className="welcome">
               <h2>{sketch ? 'No file open' : 'Start with a sketch'}</h2>
-              <p>{sketch ? 'Choose a file from the sidebar.' : 'Open an existing Arduino sketch or create a new one.'}</p>
+              <p>{sketch ? 'Choose a file from the sidebar.' : 'Create an Arduino sketch, or a Python project for a Raspberry Pi.'}</p>
               {!sketch && (
                 <div>
                   <button className="primary" onClick={() => void switchSketch(window.embed.openSketch)}><FolderOpen size={16} aria-hidden /> Open sketch</button>
-                  <button onClick={() => void switchSketch(window.embed.newSketch)}><Plus size={16} aria-hidden /> New sketch</button>
+                  <button onClick={() => void switchSketch(() => window.embed.newSketch('arduino'))}><Plus size={16} aria-hidden /> New sketch</button>
+                  <button onClick={() => void switchSketch(() => window.embed.newSketch('python'))}><Plus size={16} aria-hidden /> New Python project</button>
                 </div>
               )}
             </div>
@@ -842,6 +921,11 @@ export function App(): React.JSX.Element {
             <span className="status" role="status" data-status={stage ?? result?.upload?.status ?? result?.status}>
               {stage ? STAGES[stage] : result && statusText(result)}
             </span>
+            {output === 'Terminal' && (
+              <button className="icon renew" title="New terminal in the sketch's folder" aria-label="New terminal" onClick={() => restartTerminal.current?.()}>
+                <RotateCcw size={15} />
+              </button>
+            )}
             <button className="icon copy" title={`Copy all of ${output}`} aria-label="Copy console" onClick={copyConsole}>
               <Copy size={15} />
             </button>
@@ -855,19 +939,22 @@ export function App(): React.JSX.Element {
             </button>
           </div>
           {output === 'Serial Monitor' && <SerialMonitor target={target?.drive ? null : target} logText={serialText} onNeedDevice={target?.drive ? () => setError('Upload a sketch to the Pico first. Then it can send messages.') : askForDevice} onError={showError} onSuccess={showSuccess} />}
-          <div className="output-body" hidden={output === 'Serial Monitor'}>
+          {terminalUsed && <Terminal hidden={output !== 'Terminal'} text={terminalText} restart={restartTerminal} onError={showError} />}
+          <div className="output-body" ref={outputBody} onScroll={({ currentTarget: box }) => { atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24 }} hidden={output === 'Serial Monitor' || output === 'Terminal'}>
             {output === 'Output' && memoryLine && <p>{memoryLine}</p>}
             {output === 'Output' && (
               <pre>
-                {stage === 'uploading' ? `Uploading ${sketch?.name} to ${target ? deviceName(target) : 'your board'}. Keep it connected…`
+                {stage === 'sending' ? `Sending ${sketch?.name} to ${pi?.name ?? 'your Raspberry Pi'}…`
+                  : stage === 'running' ? programText || 'Running. Nothing printed yet.'
+                  : stage === 'uploading' ? `Uploading ${sketch?.name} to ${target ? deviceName(target) : 'your board'}. Keep it connected…`
                   : stage === 'flushing' ? `Clearing ${target ? deviceName(target) : 'your board'}. Keep it connected…`
                   : stage ? `Verifying ${sketch?.name} for ${boards?.board?.name ?? 'your board'}…`
-                  : result ? buildText
-                  : 'Build output will appear here.'}
+                  : result ? buildText || (result.program ? 'The program printed nothing.' : '')
+                  : python ? 'What your program prints will appear here.' : 'Build output will appear here.'}
               </pre>
             )}
             {output === 'Problems' && !problems.length && (
-              <p>{result?.status === 'failed' ? 'The build failed. See Output for details.' : 'No problems.'}</p>
+              <p>{result?.status === 'failed' && !result.program ? 'The build failed. See Output for details.' : 'No problems.'}</p>
             )}
             {output === 'Problems' && problems.map((problem, index) => (
               <div key={index} className="problem-row">

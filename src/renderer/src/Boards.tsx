@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Plus, RefreshCw, X } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react'
 import type { Board, BoardOption, BoardPackage, BoardsState } from '../../shared/api'
 import { sizeText, TaskStatus, useTask } from './task'
 
@@ -32,7 +32,7 @@ export function Boards({ onDetect, detecting, state, query, onChange, onError, o
     if (needsRefresh) void run('Getting the list of boards', window.embed.refreshBoards)
   }, [needsRefresh, run])
 
-  if (!state) return <p className="empty">Loading boards…</p>
+  if (!state) return <p className="empty loading">Loading boards <LoaderCircle className="spin" size={14} aria-hidden /></p>
 
   const words = query.trim().toLowerCase()
   const has = (text: string): boolean => text.toLowerCase().includes(words)

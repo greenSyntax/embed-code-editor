@@ -1,9 +1,14 @@
+import type { PisState } from './pi'
 import type { Preferences } from './preferences'
+
+/** Arduino sketches run on boards. Python projects run on a Raspberry Pi. */
+export type SketchKind = 'arduino' | 'python'
 
 export interface Sketch {
   name: string
   root: string
-  /** Paths relative to root, using forward slashes. The main .ino file comes first. */
+  kind: SketchKind
+  /** Paths relative to root, using forward slashes. The main file comes first. */
   files: string[]
   /** Every folder in the sketch, the empty ones too. */
   folders: string[]
@@ -146,6 +151,8 @@ export interface BuildResult {
   flushed?: boolean
   /** What is really connected, when that isn't the chosen board. */
   wrongBoard?: DetectedBoard
+  /** True when this was a program on a Raspberry Pi. */
+  program?: boolean
 }
 
 export interface UploadResult {
@@ -188,6 +195,7 @@ export interface LanguageEdit {
 
 export type MenuCommand =
   | 'new-sketch'
+  | 'new-python'
   | 'open-sketch'
   | 'save'
   | 'close-tab'
@@ -197,12 +205,13 @@ export type MenuCommand =
   | 'upload'
   | 'run'
   | 'serial'
+  | 'terminal'
   | 'move-console'
   | 'toggle-pane'
   | 'request-close'
 
 export type FileAction = 'rename' | 'delete'
-export type NewItem = 'file' | 'markdown' | 'folder'
+export type NewItem = 'file' | 'folder'
 export type FolderAction = NewItem | FileAction
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
 
@@ -211,7 +220,7 @@ export interface EmbedApi {
   /** The sketch already open in this window, if any. */
   currentSketch(): Promise<Sketch | null>
   openSketch(): Promise<Sketch | null>
-  newSketch(): Promise<Sketch | null>
+  newSketch(kind: SketchKind): Promise<Sketch | null>
   /** Renames the open sketch's folder and its main file. */
   renameSketch(name: string): Promise<Sketch>
   /** The open sketch's Git branch, or null. */
@@ -279,7 +288,26 @@ export interface EmbedApi {
   flush(port: string): Promise<BuildResult>
   /** Called when compiling is done and sending begins. */
   onUploading(listener: () => void): () => void
+  /** Raspberry Pis that the person added. */
+  pis(): Promise<PisState>
+  /** Connects with a password, which isn't saved, and chooses the Pi. */
+  addPi(host: string, user: string, password: string): Promise<PisState>
+  choosePi(id: string): Promise<PisState>
+  removePi(id: string): Promise<PisState>
+  /** Sends the Python project to the chosen Pi and runs it. Resolves when the program ends. */
+  runOnPi(): Promise<BuildResult>
+  /** Called when the program on the Pi starts. */
+  onProgramStarted(listener: () => void): () => void
+  onProgramText(listener: (text: string) => void): () => void
   stopBuild(): void
+  /** Starts the person's shell in the sketch's folder if it isn't running. Gives what it has shown so far. */
+  openTerminal(cols: number, rows: number): Promise<string>
+  writeTerminal(text: string): void
+  resizeTerminal(cols: number, rows: number): void
+  closeTerminal(): Promise<void>
+  onTerminalText(listener: (text: string) => void): () => void
+  /** Called when the shell ends by itself, such as after "exit". */
+  onTerminalEnd(listener: () => void): () => void
   serialState(): Promise<SerialState>
   onSerialState(listener: (state: SerialState) => void): () => void
   /** Text from the board, in pieces that can end anywhere. */

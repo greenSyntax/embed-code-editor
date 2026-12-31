@@ -3,13 +3,14 @@ import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
 import { CONTACT_EMAIL } from '../shared/api'
-import type { Board, BoardOption, BoardsState, BuildResult, FileAction, FolderAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, ToolProgress, UnsavedChoice } from '../shared/api'
+import type { Board, BoardOption, BoardsState, BuildResult, FileAction, FolderAction, LanguageEdit, LanguageQuestion, LibrariesState, MenuCommand, Sketch, SketchKind, ToolProgress, UnsavedChoice } from '../shared/api'
 import {
   addSource, boardOptions, boardsState, boardToErase, chooseBoard, installPackage, refreshBoards,
   removePackage, removeSource, setBoardOption, targetBoard
 } from './boards'
 import { emptySketch, uploadSketch, verifySketch } from './build'
-import { isBuilding, stopBuild } from './runner'
+import { checkPython } from './python'
+import { isBuilding, oneAtATime, stopBuild } from './runner'
 import { cancelToolChange, stopToolTasks, toolsBusy } from './cli'
 import { detectBoard, learnFrom, wrongBoard } from './detect'
 import { deviceState, restartDevices, stopWatchingDevices, watchDevices } from './devices'
@@ -24,13 +25,16 @@ import {
   closeSerial, onSerial, openSerial, releasePort, reservePort, sendSerial, serialDevicesChanged, serialState
 } from './serial'
 import { canDelete, canDeleteFolder, createFile, createFolder, createSketch, deleteFile, deleteFolder, gitBranch, loadSketch, readSketchFile, renameFile, renameFolder, renameSketch, writeSketchFile } from './sketch'
+import { addPi, choosePi, pisState, removePi, runOnPi } from './pi'
 import { changePreferences, preferences } from './settings'
+import { closeTerminal, onTerminal, openTerminal, resizeTerminal, writeTerminal } from './terminal'
 import { clearDownloads, downloadsSize, packagesSize } from './storage'
 
 const isMac = process.platform === 'darwin'
 
 let window: BrowserWindow | null = null
 let sketchRoot: string | null = null
+let sketchKind: SketchKind = 'arduino'
 let hasUnsaved = false
 let quitting = false
 let closeMeansQuit = false
@@ -99,6 +103,14 @@ function createWindow(): void {
       if (window && !window.isDestroyed()) window.webContents.send('serial:text', text)
     }
   )
+  onTerminal(
+    (text) => {
+      if (window && !window.isDestroyed()) window.webContents.send('terminal:text', text)
+    },
+    () => {
+      if (window && !window.isDestroyed()) window.webContents.send('terminal:end')
+    }
+  )
   onLanguageState((state) => {
     if (window && !window.isDestroyed()) window.webContents.send('language:state', state)
   })
@@ -117,6 +129,7 @@ function createWindow(): void {
     stopToolTasks()
     stopWatchingDevices()
     stopLanguage()
+    closeTerminal()
     void closeSerial()
     window = null
     sketchRoot = null
@@ -172,6 +185,7 @@ function buildMenu(): void {
       label: 'File',
       submenu: [
         command('New Sketch', 'CmdOrCtrl+N', 'new-sketch'),
+        command('New Python Project', 'CmdOrCtrl+Shift+N', 'new-python'),
         command('Open Sketch', 'CmdOrCtrl+O', 'open-sketch'),
         { type: 'separator' },
         command('Save', 'CmdOrCtrl+S', 'save'),
@@ -191,7 +205,7 @@ function buildMenu(): void {
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])
       ]
     },
-    { label: 'Sketch', submenu: [command('Run', 'CmdOrCtrl+Shift+R', 'run'), command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload'), command('Serial Monitor', 'CmdOrCtrl+Shift+M', 'serial')] },
+    { label: 'Sketch', submenu: [command('Run', 'CmdOrCtrl+Shift+R', 'run'), command('Verify', 'CmdOrCtrl+R', 'verify'), command('Upload', 'CmdOrCtrl+U', 'upload'), command('Serial Monitor', 'CmdOrCtrl+Shift+M', 'serial'), command('Terminal', 'Ctrl+`', 'terminal')] },
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -212,11 +226,12 @@ function openRoot(): string {
 const needsLanguage = (): boolean => preferences().suggestions || preferences().liveErrors
 
 /** The language server reads boards, libraries and new files only when it starts. */
-const restartLanguage = (): void => void startLanguage(needsLanguage() ? sketchRoot : null, targetBoard())
+const restartLanguage = (): void => void startLanguage(needsLanguage() ? sketchRoot : null, targetBoard(), sketchKind)
 
 function remember(sketch: Sketch): Sketch {
   stopBuild()
   sketchRoot = sketch.root
+  sketchKind = sketch.kind
   restartLanguage()
   return sketch
 }
@@ -239,22 +254,23 @@ function registerIpc(): void {
     const { canceled, filePaths } = await dialog.showOpenDialog(assertTrusted(event), {
       title: 'Open Sketch',
       properties: isMac ? ['openFile', 'openDirectory'] : ['openFile'],
-      filters: [{ name: 'Arduino sketch', extensions: ['ino', 'pde'] }]
+      filters: [{ name: 'Arduino sketch or Python program', extensions: ['ino', 'pde', 'py'] }]
     })
     return canceled || !filePaths[0] ? null : remember(await loadSketch(filePaths[0]))
   })
-  ipcMain.handle('sketch:new', async (event) => {
+  ipcMain.handle('sketch:new', async (event, wanted: unknown) => {
+    const kind = wanted === 'python' ? 'python' : 'arduino'
     const { canceled, filePath } = await dialog.showSaveDialog(assertTrusted(event), {
-      title: 'New Sketch',
+      title: kind === 'python' ? 'New Python Project' : 'New Sketch',
       buttonLabel: 'Create',
-      nameFieldLabel: 'Sketch name:',
-      defaultPath: join(app.getPath('documents'), 'MySketch')
+      nameFieldLabel: kind === 'python' ? 'Project name:' : 'Sketch name:',
+      defaultPath: join(app.getPath('documents'), kind === 'python' ? 'MyProject' : 'MySketch')
     })
-    return canceled || !filePath ? null : remember(await createSketch(filePath))
+    return canceled || !filePath ? null : remember(await createSketch(filePath, kind))
   })
   /** Runs a change to the sketch's files. They can't be moved on Windows while the language server has them open. */
   const changeFiles = async (change: (root: string) => Promise<Sketch>): Promise<Sketch> => {
-    if (isBuilding()) throw new Error('Wait for the build to finish, or stop it first.')
+    if (isBuilding()) throw new Error('Stop what is running first, or wait for it to finish.')
     const root = openRoot()
     stopLanguage()
     try {
@@ -292,6 +308,7 @@ function registerIpc(): void {
   ipcMain.handle('file:create', async (event, folder: unknown, name: unknown) => {
     assertTrusted(event)
     const sketch = await createFile(openRoot(), String(folder), String(name))
+    sketchKind = sketch.kind
     restartLanguage()
     return sketch
   })
@@ -313,7 +330,6 @@ function registerIpc(): void {
     const enabled = await canDeleteFolder(openRoot(), folder)
     return showMenu<FolderAction>(target, (choose) => [
       { label: 'New File', click: choose('file') },
-      { label: 'New Markdown File', click: choose('markdown') },
       { label: 'New Folder', click: choose('folder') },
       ...(folder === '' ? [] : [
         { type: 'separator' as const },
@@ -332,7 +348,7 @@ function registerIpc(): void {
     return writeSketchFile(openRoot(), String(path), content)
   })
   const assertNotBuilding = (): void => {
-    if (isBuilding()) throw new Error('Wait for the build to finish, or stop it first.')
+    if (isBuilding()) throw new Error('Stop what is running first, or wait for it to finish.')
   }
   const reportTo = (target: BrowserWindow) => (progress: ToolProgress): void => {
     if (!target.isDestroyed()) target.webContents.send('tools:progress', progress)
@@ -471,6 +487,7 @@ function registerIpc(): void {
     }
   )
   const boardForBuild = (board = targetBoard()): Board => {
+    if (sketchKind === 'python') throw new Error('This is a Python project. Press Run to start it on your Raspberry Pi.')
     if (!board) throw new Error('Choose a board first.')
     if (toolsBusy()) throw new Error('Wait for the install to finish.')
     return board
@@ -516,7 +533,9 @@ function registerIpc(): void {
   })
   ipcMain.handle('build:verify', (event) => {
     assertTrusted(event)
-    return verifySketch(openRoot(), boardForBuild())
+    const root = openRoot()
+    if (sketchKind === 'python') return oneAtATime(async () => checkPython(root, (await loadSketch(root)).files))
+    return verifySketch(root, boardForBuild())
   })
   /** Sends a sketch to a board, while the Serial Monitor lets go of the port. */
   const sendTo = async (target: BrowserWindow, wanted: unknown, sketch: string, board = targetBoard()): Promise<BuildResult> => {
@@ -583,6 +602,45 @@ function registerIpc(): void {
     assertTrusted(event)
     clipboard.writeText(String(text))
   })
+  ipcMain.handle('terminal:open', (event, cols: unknown, rows: unknown) => {
+    assertTrusted(event)
+    return openTerminal(sketchRoot, Number(cols), Number(rows))
+  })
+  ipcMain.on('terminal:write', (event, text: unknown) => {
+    assertTrusted(event)
+    writeTerminal(String(text))
+  })
+  ipcMain.on('terminal:resize', (event, cols: unknown, rows: unknown) => {
+    assertTrusted(event)
+    resizeTerminal(Number(cols), Number(rows))
+  })
+  ipcMain.handle('terminal:close', (event) => {
+    assertTrusted(event)
+    closeTerminal()
+  })
+  ipcMain.handle('pi:list', (event) => {
+    assertTrusted(event)
+    return pisState()
+  })
+  ipcMain.handle('pi:add', (event, host: unknown, user: unknown, password: unknown) => {
+    assertTrusted(event)
+    return addPi(String(host), String(user), String(password))
+  })
+  ipcMain.handle('pi:choose', (event, id: unknown) => {
+    assertTrusted(event)
+    return choosePi(String(id))
+  })
+  ipcMain.handle('pi:remove', (event, id: unknown) => {
+    assertTrusted(event)
+    return removePi(String(id))
+  })
+  ipcMain.handle('pi:run', (event) => {
+    const target = assertTrusted(event)
+    const send = (channel: string, text?: string): void => {
+      if (!target.isDestroyed()) target.webContents.send(channel, text)
+    }
+    return runOnPi(openRoot(), () => send('pi:started'), (text) => send('pi:text', text))
+  })
   ipcMain.on('build:stop', (event) => {
     assertTrusted(event)
     stopBuild()
@@ -614,6 +672,7 @@ app.on('before-quit', () => {
   quitting = true
 })
 process.on('exit', () => {
+  closeTerminal()
   void closeSerial()
   stopLanguage()
   stopWatchingDevices()
