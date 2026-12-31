@@ -70,7 +70,15 @@ Syntax colors are in `src/renderer/src/syntax.ts`.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts work together. [CLAUDE.md](CLAUDE.md) has the rules for AI agents.
 
+## License
+
+Copyright (C) 2026 greenSyntax
+
+Embed Code Editor is free software under the [GNU General Public License v3.0](LICENSE). You can use, change and share it. If you distribute it, changed or not, you must make its source available under the same license. It comes with no warranty.
+
 ## Third-party software
 
+These keep their own licenses.
+
 - Fira Code and Open Sans are included under the SIL Open Font License. See the `OFL.txt` file beside each font.
-- arduino-cli is downloaded by the setup script, not included here. It is licensed under GPL-3.0.
+- The setup script downloads these. They are not included here: arduino-cli (GPL-3.0), Arduino Language Server (AGPL-3.0) and clangd (Apache-2.0 with LLVM exceptions).
