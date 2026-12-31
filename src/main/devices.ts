@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import type { Device, DeviceState } from '../shared/api'
 import { sourceArgs } from './boards'
 import { forgetDetected } from './detect'
+import { isSetUp, setUpTools } from './cli'
 import { arduinoTools, MISSING_TOOLS } from './tools'
 
 interface PortEvent {
@@ -28,6 +29,7 @@ const USB_VENDORS: Record<string, string> = {
 /** What the Pico package calls a board in upload mode. */
 const PICO_DRIVE = 'UF2_Board'
 const RETRY_DELAY = 3000
+const SETUP_RETRY_DELAY = 15_000
 
 let watcher: ChildProcess | null = null
 let retry: NodeJS.Timeout | undefined
@@ -110,6 +112,9 @@ function apply(event: PortEvent): void {
   }
 }
 
+/** Changes when detection starts or stops, so a late setup doesn't start it again. */
+let turn = 0
+
 export function watchDevices(listener: (state: DeviceState) => void): void {
   publish = listener
   if (watcher) return
@@ -118,6 +123,12 @@ export function watchDevices(listener: (state: DeviceState) => void): void {
   if (!existsSync(cli)) {
     error = MISSING_TOOLS
     return publish(deviceState())
+  }
+  if (!isSetUp()) {
+    const mine = ++turn
+    const again = (): void => { if (turn === mine) watchDevices(publish) }
+    void setUpTools().then(again, () => { if (turn === mine) retry = setTimeout(again, SETUP_RETRY_DELAY) })
+    return
   }
   const child = spawn(cli, ['board', 'list', '--watch', '--json', ...sourceArgs()], {
     env,
@@ -160,6 +171,7 @@ export function restartDevices(): void {
 }
 
 export function stopWatchingDevices(): void {
+  turn++
   clearTimeout(retry)
   const child = watcher
   watcher = null

@@ -11,6 +11,7 @@ npm run setup       # Once: downloads tools to vendor/ and the Uno package to .a
 npm run dev         # Run the app
 npm run typecheck   # Types only
 npm test            # Build, then run all tests
+npm run dmg         # Make the universal Mac installer in dist/
 ```
 
 - One test file: `npx electron-vite build && node --test tests/verify.test.mjs`. Tests run the built app in `out/`, so always build first.
@@ -20,7 +21,7 @@ npm test            # Build, then run all tests
 ## Git
 
 - Never push unless asked. Being asked to commit doesn't include pushing.
-- Never commit `vendor/`, `.arduino/` or `out/`.
+- Never commit `vendor/`, `.arduino/`, `out/` or `dist/`.
 
 ## Rules
 
@@ -38,7 +39,7 @@ npm test            # Build, then run all tests
 
 **Running arduino-cli**
 - Take its path and environment from `arduinoTools()`. Without that environment it uses the person's own Arduino folders.
-- Use `runCli`, `runJson` or `runWithProgress`. Wrap anything that changes packages or libraries in `exclusive()`.
+- Use `runCli`, `runJson` or `runWithProgress`. Anything else that starts it must wait for `setUpTools()`: on the first start, commands running at the same time break each other. Wrap anything that changes packages or libraries in `exclusive()`.
 - Commands about boards need `sourceArgs()`.
 - Use `targetBoard()` for anything that compiles, uploads or reads code, because it includes the board's options. `currentBoard()` has only the plain board ID.
 - After changing boards, libraries or the list of sketch files, call `restartLanguage()`.
@@ -66,6 +67,12 @@ npm test            # Build, then run all tests
 **Adding a setting** takes three edits: its type, default and allowed values in `src/shared/preferences.ts`, its control in `Settings.tsx`, and the code that uses it. Read it with `preferences()` or `usePreferences()`. The main process refuses any value that isn't in `CHOICES`.
 
 **Adding a board drawing** takes an entry in `src/renderer/src/boardPins.ts`. Check its numbers against `pins_arduino.h` in the board's package.
+
+**Mac installer**
+- `electron-builder.yml` decides what goes in. Packages that only the interface uses belong in `devDependencies`, because they are already built into `out/`.
+- Programs and Pyright are in `Contents/Resources`, outside the archive. Find them with `app.isPackaged`, as `tools.ts` and `python.ts` do. The app can't change its own files.
+- Every program inside must run on both Apple silicon and Intel. `setup-tools.mjs --universal` joins them.
+- Add new software that ships in the app to `THIRD_PARTY.md`.
 
 **Tests**
 - Every feature and bug fix gets a test that uses the real app through `tests/launch.mjs`.
@@ -100,4 +107,4 @@ npm test            # Build, then run all tests
 
 ## Not built yet
 
-Go to Definition, debugger and installers. The debugger has a placeholder view in `App.tsx`. Don't describe them as working.
+Go to Definition, debugger, and installers for Windows and Linux. The debugger has a placeholder view in `App.tsx`. Don't describe them as working.

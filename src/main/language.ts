@@ -8,6 +8,7 @@ import type { Board, LanguageEdit, LanguageQuestion, LanguageState, Problem, Ske
 import { boardSources } from './boards'
 import { pythonProblems, pythonSettings, pythonTools } from './python'
 import { isInside } from './sketch'
+import { setUpTools } from './cli'
 import { arduinoTools, languageTools } from './tools'
 
 // Runs Arduino Language Server, which reads the sketch, the board's files and the libraries.
@@ -333,6 +334,10 @@ async function start(sketchRoot: string | null, board: Board | null, kind: Sketc
   if (!needed.every((file) => existsSync(file))) {
     return setState({ status: 'off', reason: `The code suggestion tools are missing. Run "npm ${python ? 'install' : 'run setup'}" in the project folder.` })
   }
+  // The server uses arduino-cli as well.
+  const set = python || (await setUpTools().then(() => true, () => false))
+  if (turn !== mine) return
+  if (!set) return setState({ status: 'off', reason: 'Install a board package to get code suggestions.' })
   setState({ status: 'starting', reason: null })
   try {
     const root = await realpath(sketchRoot)

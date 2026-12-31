@@ -234,3 +234,9 @@ The tests start the real built app and use it as a person would, with [Playwrigh
 Development and testing have been on macOS with Apple Silicon. There is code for Windows and Linux, but it has not been tested there. Code suggestions have been tested only with Arduino Uno, and uploading and the Serial Monitor only with a simulated one. Running on a Raspberry Pi has been tested only with a stand-in.
 
 Arduino Language Server is licensed under AGPL-3.0 and arduino-cli under GPL-3.0. Check what both require before releasing an app that includes them.
+
+## The Mac installer
+
+`npm run dmg` builds the app, gets the Intel and Apple silicon versions of arduino-cli and Arduino Language Server, and joins each pair into one program. clangd comes that way already. electron-builder then makes one app for both kinds of Mac, signs it and puts it in a DMG. If there is a saved Apple sign-in, Apple checks it too.
+
+The installed app keeps its settings and board packages in `~/Library/Application Support/Embed Code Editor`, apart from the ones used by `npm run dev`. It comes without board packages. On the first start, one arduino-cli command downloads the board lists, and everything else that uses arduino-cli waits for it.

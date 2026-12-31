@@ -1,0 +1,66 @@
+appId: io.github.greensyntax.embed-code-editor
+productName: Embed Code Editor
+# Only in the installed app, so it keeps its settings apart from "npm run dev".
+extraMetadata:
+  productName: Embed Code Editor
+directories:
+  output: dist
+# The packages with programs come ready-made for both kinds of Mac.
+npmRebuild: false
+files:
+  - out/**
+  - package.json
+  # Comes along below, as ordinary files.
+  - '!node_modules/{pyright,fsevents}/**'
+  - '!node_modules/node-pty/{deps,src,scripts,third_party,build}/**'
+  - '!node_modules/node-pty/prebuilds/win32-*/**'
+  - '!**/*.map'
+# These are programs, which can't start from inside the archive.
+asarUnpack:
+  - node_modules/node-pty/**
+extraResources:
+  - from: vendor/arduino-cli/darwin-universal
+    to: arduino-cli
+  - from: vendor/arduino-language-server/darwin-universal
+    to: arduino-language-server
+  - from: vendor/clangd/darwin-${env.EMBED_HOST_ARCH}
+    to: clangd
+    filter:
+      - '**/*'
+      # Libraries for running programs built with clang. Code suggestions only read code.
+      - '!**/lib/clang/*/lib/**'
+  - from: node_modules/pyright
+    to: pyright
+    filter:
+      - '**/*'
+      - '!**/*.map'
+      - '!node_modules/**'
+  - from: assets/python
+    to: python
+  - LICENSE
+  - THIRD_PARTY.md
+  - from: node_modules
+    to: licenses
+    filter:
+      - '{monaco-editor,react,react-dom,lucide-react}/LICENSE*'
+      - '@xterm/{xterm,addon-fit}/LICENSE*'
+  - from: assets
+    to: licenses/fonts
+    filter: '{Fira_Code,Open_Sans}/OFL.txt'
+electronLanguages:
+  - en
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  target:
+    - target: dmg
+      arch: universal
+  artifactName: Embed-Code-Editor-${version}-${arch}.${ext}
+  hardenedRuntime: true
+  # These hold the code for both kinds of Mac already.
+  x64ArchFiles: Contents/Resources/{arduino-cli,arduino-language-server,clangd,app.asar.unpacked}/**
+  extendInfo:
+    NSLocalNetworkUsageDescription: Embed connects to your Raspberry Pi over Wi-Fi.
+dmg:
+  title: Embed Code Editor
+  sign: true

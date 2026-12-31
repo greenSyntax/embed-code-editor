@@ -575,9 +575,11 @@ export function App(): React.JSX.Element {
     return window.embed.onMenu((command) => actions[command]())
   }, [closeSettings, closeTab, focusSearch, moveConsole, openSettings, settingsOpen, togglePane, run, save, settle, switchSketch, upload, verify])
 
-  useEffect(() => {
-    void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem)))
-  }, [])
+  const loadBoards = useCallback((): void => {
+    setError(null)
+    void window.embed.boards().then(setBoards, (problem) => setError(messageOf(problem), { label: 'Try again', run: loadBoards }))
+  }, [setError])
+  useEffect(loadBoards, [loadBoards])
 
   // Loaded on first use, because reading the catalog takes a moment.
   const wantsLibraries = panel === 'libraries' && !libraries

@@ -24,8 +24,8 @@ export interface PythonMessage {
 }
 
 export function pythonTools(): { program: string; server: string; checker: string; stubs: string; env: NodeJS.ProcessEnv } {
-  const folder = join(app.getAppPath(), 'node_modules', 'pyright')
-  const stubs = join(app.getAppPath(), 'assets', 'python')
+  const folder = app.isPackaged ? join(process.resourcesPath, 'pyright') : join(app.getAppPath(), 'node_modules', 'pyright')
+  const stubs = app.isPackaged ? join(process.resourcesPath, 'python') : join(app.getAppPath(), 'assets', 'python')
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(path|pythonpath|node_options)$/i.test(name)))
   return {
     // Electron can run Node.js programs.

@@ -1,8 +1,9 @@
 // Downloads the pinned build and code suggestion tools into vendor/ and checks their published checksums.
 // Then installs the Arduino Uno package into .arduino/. Nothing is written outside this project.
+// With --universal, makes tools that run on both kinds of Mac instead, for the installer.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const VERSION = '1.6.1'
@@ -39,7 +40,7 @@ const build = BUILDS[target]
 if (!build) throw new Error(`No arduino-cli build is listed for ${target}.`)
 
 /** Downloads an archive, checks it, and unpacks it into vendor/<tool>/<target>. */
-async function download(tool, url, expected) {
+async function download(tool, url, expected, into = target) {
   const name = url.split('/').pop()
   console.log(`Downloading ${name}`)
   const response = await fetch(url)
@@ -48,7 +49,7 @@ async function download(tool, url, expected) {
   const actual = createHash('sha256').update(data).digest('hex')
   if (actual !== expected) throw new Error(`Checksum mismatch for ${name}: ${actual}`)
   console.log('Checksum matches')
-  const folder = join(project, 'vendor', tool, target)
+  const folder = join(project, 'vendor', tool, into)
   mkdirSync(folder, { recursive: true })
   const archive = join(folder, name)
   writeFileSync(archive, data)
@@ -96,6 +97,26 @@ if (server && analyzer) {
   console.log(`Arduino Language Server ${SERVER_VERSION}, clangd ${CLANGD_VERSION}`)
 } else {
   console.log(`Code suggestions aren't available for ${target}.`)
+}
+
+if (process.argv.includes('--universal')) {
+  if (process.platform !== 'darwin') throw new Error('Mac installers can only be made on a Mac.')
+  const other = process.arch === 'arm64' ? 'darwin-x64' : 'darwin-arm64'
+  for (const [tool, version, url, [file, checksum]] of [
+    ['arduino-cli', VERSION, `https://github.com/arduino/arduino-cli/releases/download/v${VERSION}/arduino-cli_${VERSION}_`, BUILDS[other]],
+    ['arduino-language-server', SERVER_VERSION, `https://github.com/arduino/arduino-language-server/releases/download/${SERVER_VERSION}/arduino-language-server_${SERVER_VERSION}_`, SERVER_BUILDS[other]]
+  ]) {
+    const folder = join(project, 'vendor', tool, 'darwin-universal')
+    const marker = join(folder, `version-${version}`)
+    if (existsSync(marker)) continue
+    await download(tool, url + file, checksum, other)
+    rmSync(folder, { recursive: true, force: true })
+    cpSync(join(project, 'vendor', tool, target), folder, { recursive: true })
+    execFileSync('lipo', ['-create', ...[target, other].map((name) => join(project, 'vendor', tool, name, tool)), '-output', join(folder, tool)])
+    writeFileSync(marker, '')
+  }
+  console.log('Tools for both kinds of Mac are ready')
+  process.exit()
 }
 
 const data = join(project, '.arduino')

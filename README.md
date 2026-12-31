@@ -38,7 +38,16 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 - Library examples and older library versions
 - Go to Definition
 - Breakpoint debugger
-- Installers for macOS, then Windows and Linux
+- Installers for Windows and Linux
+
+## Install on a Mac
+
+1. Download the DMG from [Releases](https://github.com/greenSyntax/embed-code-editor/releases). One file works on both Apple silicon and Intel Macs, with macOS 13 or newer.
+2. Open it and drag Embed Code Editor to Applications.
+3. Open the app. The first time, macOS says it can't check it, because Apple hasn't reviewed this version. Close that message, open System Settings, Privacy & Security, and press Open Anyway.
+4. Go to Boards and install the package for your board.
+
+On Apple silicon, Arduino Uno, Nano and Mega boards also need Rosetta. If a build says it's missing, run `softwareupdate --install-rosetta` in Terminal.
 
 ## Use a Raspberry Pi
 
@@ -49,7 +58,7 @@ A desktop code editor for Arduino, ESP32, ESP8266 (NodeMCU) and Raspberry Pi Pic
 
 The password is used once and isn't saved. The app adds its own key to the Pi instead, and takes it off when you remove the Pi from the list. The project is copied to the `embed` folder in the Pi's home folder. The original Pi Zero, without a W, has no Wi-Fi.
 
-## Run it
+## Run it from source
 
 Development happens on macOS with Apple Silicon. Windows and Linux are planned and have not been tested.
 
@@ -78,7 +87,16 @@ softwareupdate --install-rosetta
 | `npm run dev` | Runs the app and reloads it as you edit |
 | `npm run build` | Checks types and builds the app into `out/` |
 | `npm test` | Builds the app and runs the tests. Needs `npm run setup` first, and Python 3 |
+| `npm run dmg` | Makes the Mac installer in `dist/` |
 | `npm run icon` | Redraws the app icon from `assets/Images` |
+
+## Make the Mac installer
+
+`npm run dmg` makes one DMG for both kinds of Mac. It needs a Developer ID Application certificate in your keychain. To have Apple check the app too, so that other Macs open it without a warning, save your Apple sign-in once:
+
+```bash
+xcrun notarytool store-credentials embed-code-editor
+```
 
 ## Project layout
 

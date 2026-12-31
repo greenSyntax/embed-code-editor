@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ToolProgress } from '../shared/api'
+import { sourceArgs } from './boards'
 import { arduinoTools, MISSING_TOOLS } from './tools'
 
 let active: ChildProcess | null = null
@@ -11,7 +13,46 @@ let cancelled = false
 /** True while a board package or library is being changed. */
 export const toolsBusy = (): boolean => busy
 
-export function runCli(args: string[], onText?: (text: string) => void, extra: NodeJS.ProcessEnv = {}): Promise<string> {
+let setup: Promise<void> | null = null
+
+/** False on the first start, when the folder for board packages is still empty. */
+export function isSetUp(): boolean {
+  const data = arduinoTools().env.ARDUINO_DIRECTORIES_DATA!
+  return !setup && ['package_index.json', join('packages', 'builtin')].every((name) => existsSync(join(data, name)))
+}
+
+/**
+ * Fills the folder for board packages on the first start. arduino-cli does this in whichever command comes first,
+ * but several at once get in each other's way, so all others wait for this one.
+ */
+export function setUpTools(): Promise<void> {
+  if (isSetUp()) return Promise.resolve()
+  setup ??= start(['core', 'search', ...sourceArgs()], undefined, { ARDUINO_NETWORK_CONNECTION_TIMEOUT: '10m' })
+    .then(() => { setup = null; if (!isSetUp()) throw new Error() })
+    .catch((error: Error) => {
+      setup = null
+      throw error.message === MISSING_TOOLS ? error : new Error("The board list couldn't be downloaded. Check your internet connection.")
+    })
+  return setup
+}
+
+export async function runCli(args: string[], onText?: (text: string) => void, extra: NodeJS.ProcessEnv = {}): Promise<string> {
+  await setUpTools()
+  return start(args, onText, extra)
+}
+
+/** What went wrong, from the last line, or from a report if the command was asked for JSON. */
+function reason(err: string): string {
+  try {
+    const { error } = JSON.parse(err) as { error?: unknown }
+    if (typeof error === 'string' && error) return error
+  } catch {
+    // It was text.
+  }
+  return err.trim().split('\n').pop() || 'The build tool failed.'
+}
+
+function start(args: string[], onText?: (text: string) => void, extra: NodeJS.ProcessEnv = {}): Promise<string> {
   const { cli, env } = arduinoTools()
   if (!existsSync(cli)) return Promise.reject(new Error(MISSING_TOOLS))
   return new Promise((resolve, reject) => {
@@ -31,7 +72,7 @@ export function runCli(args: string[], onText?: (text: string) => void, extra: N
       children.delete(child)
       if (active === child) active = null
       if (code === 0) return resolve(out)
-      reject(new Error(cancelled ? 'Cancelled.' : err.trim().split('\n').pop() || 'The build tool failed.'))
+      reject(new Error(cancelled ? 'Cancelled.' : reason(err)))
     })
   })
 }

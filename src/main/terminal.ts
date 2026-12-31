@@ -28,7 +28,8 @@ const size = (value: number, most: number): number => Math.max(2, Math.min(most,
 
 /** node-pty's package loses the permission to run its helper on a Mac. */
 function allowHelper(): void {
-  if (process.platform !== 'darwin') return
+  // The installed app has it already, and can't be changed.
+  if (process.platform !== 'darwin' || app.isPackaged) return
   const folder = dirname(createRequire(join(app.getAppPath(), 'package.json')).resolve('node-pty/package.json'))
   const helper = join(folder, 'prebuilds', `darwin-${process.arch}`, 'spawn-helper')
   if (existsSync(helper) && !(statSync(helper).mode & 0o100)) chmodSync(helper, 0o755)
